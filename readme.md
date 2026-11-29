@@ -1,4 +1,4 @@
-# Slighty 0.1
+# Slighty 0.1.5
 
 Inspired by MARK LVI and its successor [MARK LVII (JARVIS)](https://github.com/FatihMakes/Mark-LVII), Slighty pulls the reactor core out of the main window and puts it on the desktop.
 
@@ -56,7 +56,18 @@ Optional:
 - `pip install piper-tts` for a local neural voice. Voices are about 60 MB each and download on demand.
 - [OpenCode](https://opencode.ai) for the coding bridge.
 
-## Install
+## One-click start (Windows)
+
+Double-click `START.bat`. It does the whole first-run setup:
+
+- finds Python 3.11, or installs it with winget if it is missing;
+- installs every Python library through `setup.py`, plus `faster-whisper` and `piper-tts` for the local hearing and voice;
+- asks whether to install Ollama and pull `qwen3:1.7b` for offline use;
+- starts Slighty with `pythonw.exe`, so there is no console window left behind.
+
+It is safe to run again — pip and setup skip what is already installed. On the first launch, pick a Gemini key or **NO KEY — USE A LOCAL MODEL** in the setup screen. If winget is not on the machine, install Python from python.org and run `START.bat` again.
+
+## Install (manual)
 
 ```
 git clone https://github.com/slightlyblockycircuit/slighty.git
@@ -131,6 +142,7 @@ What this version adds is the floating overlay, the Ollama startup, the `reasoni
 
 `main` is the current release. Numbered branches hold the work for a version while it is being made, and every finished version gets a tag and a GitHub release, so older builds stay downloadable:
 
+- `v0.1.5.1` — `START.bat` one-click Python + library installer and launcher
 - `v0.1.5` — editable model slider, settings close fix, play requests go to the player
 - `v0.1.0` — first public version, the floating reactor core
 
