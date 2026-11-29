@@ -1,0 +1,59 @@
+# Slighty - what never belongs in the repository
+#
+# Everything here is created by the app on first run. A fresh clone with none
+# of it present boots to the setup screen, which is the intended first
+# experience, so nothing here needs to be committed. Some of it must never be.
+
+# Secrets. Committing any of these publishes them.
+config/api_keys.json
+config/api_keys.*.json
+config/certs/
+config/whatsapp_web/
+**/token*.json
+**/client_secret*.json
+*credentials*.json
+.env
+.env.*
+
+# Personal data the assistant accumulates about you
+memory/long_term.json
+memory/routines.json
+memory/tasks/
+memory/*.db
+
+# Local model files and downloaded voices (large binaries, fetched on demand)
+providers/voices/*.onnx
+providers/voices/*.onnx.json
+
+# Python build noise
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Editors and operating systems
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Runtime output
+*.log
+crash_log.txt
+STATUS_*.md
+logs/
+reports/
+downloads/
+screenshots/
