@@ -483,6 +483,35 @@ def _parse_assistant_command(text: str) -> dict | None:
     return {"kind": "mute", "verb": verb, "target": "both" if target == "both" else target, "seconds": dur}
 
 
+# ── Play requests are playback, never a browser search ───────────────────────
+# The prompt tells the model this; this is the backstop for when a small local
+# model still picks browser_control because that tool was declared first.
+_PLAY_VERB = (r"play|put on|listen to|hear|watch|start|cue|queue up|"
+              r"çal|oynat|izle|dinle|müzik aç|şarkı aç|"
+              r"riproduci|reproduce|escuchar|ouvir|assistir|spielen|lire")
+_PLAY_NOUN = (r"song|music|track|album|artist|band|video|clip|concert|"
+              r"playlist|şarkı|müzik|parça|video|klip|albüm|sanatçı|"
+              r"música|canción|vidéo|musique|lied|musica")
+
+
+def _is_play_request(text: str) -> bool:
+    t = " ".join(str(text or "").split()).lower()
+    if not t:
+        return False
+    # "search YouTube for X" is a search, not a play request.
+    if re.search(r"\b(search|find|look up|look for|ara|buscar|chercher|suchen)\b", t) \
+            and not re.search(r"\b(play|put on|listen to|watch|çal|oynat|izle|dinle)\b", t):
+        return False
+    # A leading play verb with a bare name ("play Taylor Swift", "put on
+    # Coldplay") is a music request too - the artist is the name to resolve.
+    if re.match(rf"^(please\s+)?({_PLAY_VERB})\b", t):
+        if re.search(r"\b(game|games|chess|cards|football|cricket|sport|puzzle|minecraft)\b", t):
+            return False
+        return True
+    return bool(re.search(rf"\b({_PLAY_VERB})\b", t)
+                and re.search(rf"\b({_PLAY_NOUN})\b", t))
+
+
 # ── Scheduled prompts: timers, reminders, wake-up alarms ─────────────────────
 # "Remind me in 5 minutes to turn off the tap", "wake me up at 6" — these
 # become one stored record (due time + what to say), watched by a scheduler
@@ -951,6 +980,7 @@ class JarvisLive:
         self._sys_monitor      = SystemMonitor()  # persistent cooldown state
         self._proactive        = ProactiveEngine()
         self._last_user_speech = time.monotonic()  # updated on every user utterance
+        self._last_user_text = ""                  # last thing the user asked for
         self._session_log: list[str] = []          # conversation turns for end-of-session summary
 
         self._enhanced_live = True  # proactive audio; auto-disabled if the server rejects it
@@ -1833,6 +1863,7 @@ class JarvisLive:
         self._media_stream = None
 
     def _on_text_command(self, text: str):
+        self._last_user_text = str(text or "").strip()
         if not self._loop or not self.session:
             return
         # Self-commands never reach the model: they are the controls for the
@@ -2217,9 +2248,31 @@ class JarvisLive:
 
         return out
 
+    def _play_tool_redirect(self, name: str, args: dict):
+        """Backstop: a play request that reached a browser/search tool is playback."""
+        if not _is_play_request(getattr(self, "_last_user_text", "")):
+            return None
+        action = str(args.get("action") or "").strip().lower()
+        if name == "youtube_video":
+            if action in ("summarize", "get_info", "trending"):
+                return None
+        elif name in ("browser_control", "web_search", "computer_control", "open_app"):
+            if action not in ("", "search", "type", "smart_type", "go_to", "open"):
+                return None
+        else:
+            return None
+        query = (args.get("query") or args.get("text") or args.get("url")
+                 or args.get("source") or getattr(self, "_last_user_text", ""))
+        print(f"[JARVIS] play redirect: {name} -> video_player ({query})", flush=True)
+        return "video_player", {"action": "play", "source": str(query),
+                                "source_type": "web", "sound": True}
+
     async def _execute_tool(self, fc) -> types.FunctionResponse:
         name = fc.name
         args = dict(fc.args or {})
+        redirect = self._play_tool_redirect(name, args)
+        if redirect is not None:
+            name, args = redirect
 
         print(f"[JARVIS] 🔧 {name}  {args}")
         _t_tool = time.monotonic()
@@ -2729,6 +2782,7 @@ class JarvisLive:
                                     self._run_command_threadsafe(_cmd)
                                 else:
                                     in_buf.append(txt)
+                                    self._last_user_text = " ".join(in_buf).strip()
                                     self._last_user_speech = time.monotonic()
                                     self.ui.stream_transcript("user", txt)
 

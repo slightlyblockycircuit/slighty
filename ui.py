@@ -175,7 +175,8 @@ class JarvisUI:
 
     def _sync_overlay(self) -> None:
         try:
-            if self._win._ready and self._win.isVisible():
+            if (self._win._ready and self._win.isVisible()
+                    and not self.video_is_playing()):
                 self._win.hide()
             self._overlay.set_muted(self._win._muted)
             hud = getattr(self._win, "hud", None)
@@ -439,7 +440,18 @@ class JarvisUI:
         soundtrack talking over JARVIS is the one way this could make the
         assistant worse. The user turns sound on from the header button or by
         asking, and closes it the same two ways.
+
+        The player lives in the main window, which is normally hidden behind
+        the floating core. Raise it for playback and let _sync_overlay leave it
+        alone until the video stops; otherwise the play request would resolve
+        to a stream the user never sees.
         """
+        try:
+            if not self._win.isVisible():
+                self._win.show()
+            self._win.raise_()
+        except Exception:
+            pass
         self._win._video_open_sig.emit(str(source or ""), str(title or ""),
                                        bool(muted), str(audio_source or ""))
 

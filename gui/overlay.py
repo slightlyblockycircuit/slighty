@@ -224,6 +224,8 @@ foreach ($path in @('{desktop}', '{start}')) {{
 class UtilityShell(QWidget):
     """One frameless settings shell: menu page or its child page fills the same area."""
 
+    child_closed = pyqtSignal(object)
+
     _OW, _OH = 440, 560
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -272,6 +274,11 @@ class UtilityShell(QWidget):
         if page is None:
             return
         self._previous = self._current
+        self._current = page
+        # A child hides itself when CANCEL/SAVE/back is pressed. Tell the
+        # overlay so the parent settings shell goes away with it.
+        if page not in getattr(self, "_menu_pages", ()):
+            page.installEventFilter(self)
         if page.parent() is not self:
             page.setParent(self)
         if self.stack.indexOf(page) < 0:
@@ -321,6 +328,14 @@ class UtilityShell(QWidget):
             menu.show()
             self.setFixedSize(menu.width(), menu.height())
         return menu
+
+    def eventFilter(self, obj, event) -> bool:
+        if (event.type() == QEvent.Type.Hide and not getattr(self, "_closing", False)
+                and obj is self._current
+                and obj is self.stack.currentWidget()
+                and obj not in getattr(self, "_menu_pages", ())):
+            self.child_closed.emit(obj)
+        return super().eventFilter(obj, event)
 
 
 class CoreButton(QWidget):
@@ -690,6 +705,10 @@ class OverlayWindow(QWidget):
         except Exception:
             self._setup_panel = None
             self._controls_panel = None
+
+        self._drawer_host._menu_pages = tuple(
+            p for p in (self._setup_panel, self._controls_panel) if p is not None)
+        self._drawer_host.child_closed.connect(self._on_utility_child_closed)
 
         if self._engine is not None:
             self._engine._overlay_utility_host = self._drawer_host
@@ -1225,6 +1244,24 @@ class OverlayWindow(QWidget):
         self._hide_popup("gear")
         self._hide_popup("sliders")
 
+    def _on_utility_child_closed(self, page=None) -> None:
+        """A settings sub-page closed: close the parent menu with it."""
+        host = getattr(self, "_drawer_host", None)
+        if host is None or not host.isVisible():
+            return
+        # Guard against the Hide events fired while we hide the shell itself.
+        host._closing = True
+        try:
+            self._hide_utility_host(play_sound=False)
+        finally:
+            host._closing = False
+        for kind in ("gear", "sliders"):
+            self._icon_hover[kind] = False
+            self._panel_hover[kind] = False
+        self._drawer_host_hover = False
+        if self._leave_timer is not None:
+            self._leave_timer.stop()
+
     def _watch_utility_host(self) -> None:
         host = getattr(self, "_drawer_host", None)
         if host is None or not host.isVisible():
@@ -1233,10 +1270,11 @@ class OverlayWindow(QWidget):
         if current is None:
             host.hide()
             return
-        # A child page hides itself when done. Return to the parent Setup menu
-        # instead of leaving an empty stacked page visible.
+        # A child page hides itself when done. Dismiss the whole settings shell
+        # with it: leaving the parent menu up is what made it look like it
+        # closed at random a moment later.
         if not current.isVisible():
-            host.return_to_menu(self._return_panel or self._setup_panel)
+            self._on_utility_child_closed()
 
     def _utility_child_visible(self) -> bool:
         host = getattr(self, "_drawer_host", None)
@@ -1355,11 +1393,18 @@ class OverlayWindow(QWidget):
     def _maybe_hide_popup(self, kind: str) -> None:
         if self._icon_hover.get(kind, False) or self._panel_hover.get(kind, False):
             return
-        if self._child_page_open():
-            # The shell is showing a clicked-open sub-page; the hover timers
-            # of the menu icons have no say over it any more.
-            return
         host = getattr(self, "_drawer_host", None)
+        if host is not None and host.isVisible():
+            cur = host.stack.currentWidget()
+            if cur is not None and cur not in (self._setup_panel, self._controls_panel):
+                if cur.isVisible():
+                    # A sub-page is open; icon hover timers have no say over it.
+                    return
+                # A late timer outlived the sub-page: dismiss the shell now,
+                # rather than leaving its parent menu up to close at random.
+                self._on_utility_child_closed()
+                return
+
         panel = self._utility_panel(kind)
         if (host is not None and host.isVisible() and panel is not None
                 and host.stack.currentWidget() is panel):
@@ -2300,6 +2345,11 @@ class OverlayWindow(QWidget):
     # ── keyboard ──────────────────────────────────────────────────────────
     def keyPressEvent(self, event) -> None:  # noqa: N802
         if event.key() == Qt.Key.Key_Escape:
+            host = getattr(self, "_drawer_host", None)
+            if host is not None and host.isVisible():
+                # Escape closes the sub-page and its settings menu together.
+                self._on_utility_child_closed()
+                return
             if self._state == "expanded":
                 self.collapse()
                 return

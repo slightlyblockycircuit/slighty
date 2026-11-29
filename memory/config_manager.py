@@ -309,6 +309,42 @@ def save_turn_tuning(values: dict) -> None:
     _write_config(data)
 
 
+# The three slots on the local model slider. Stored at the top level of
+# api_keys.json (not under "providers") so save_providers cannot overwrite it.
+_LOCAL_TIER_DEFAULTS = [
+    {"model": "qwen3:1.7b", "head": "FAST & DUMB",
+     "cost": "a second or two a turn with thinking off, tools included",
+     "vision": False},
+    {"model": "qwen2.5:3b", "head": "BEST OVERALL",
+     "cost": "5 to 15 seconds a turn, dependable with tools",
+     "vision": False},
+    {"model": "qwen3-vl:2b-instruct", "head": "SMART & SLOW",
+     "cost": "sees your screen, slowest to the first word",
+     "vision": True},
+]
+
+
+def get_local_tiers() -> list[dict]:
+    """The editable three-slot model slider. Missing fields fall back to defaults."""
+    raw = load_api_keys().get("local_tiers")
+    rows = raw.get("tiers") if isinstance(raw, dict) else None
+    out = []
+    for i, default in enumerate(_LOCAL_TIER_DEFAULTS):
+        row = rows[i] if isinstance(rows, list) and i < len(rows) and isinstance(rows[i], dict) else {}
+        model = str(row.get("model") or default["model"]).strip() or default["model"]
+        head = str(row.get("head") or default["head"]).strip() or default["head"]
+        cost = str(row.get("cost", default["cost"]))
+        out.append({"model": model, "head": head, "cost": cost,
+                    "vision": bool(row.get("vision", default["vision"]))})
+    return out
+
+
+@_locked
+def save_local_tiers(tiers: list[dict]) -> None:
+    """Write all three slots atomically, leaving the providers block alone."""
+    _patch_config(local_tiers={"tiers": [dict(t) for t in tiers]})
+
+
 def get_proactive_audio_enabled() -> bool:
     """Whether the model gets to decide an utterance was not aimed at it and
     stay quiet.

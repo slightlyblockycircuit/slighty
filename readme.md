@@ -6,6 +6,13 @@ In MARK LVII the reactor was one element inside a 130 KB dashboard: the HUD, the
 
 Under the hood, Slighty fixes the parts of running a model locally that made it painful, and adds a plugin that hands coding work to OpenCode.
 
+## What's new in 0.1.5
+
+- **Editable model slider.** Click any of the three names under the local model slider to type your own Ollama tag, a quick-change label and whether it sees images. Saving that dialog also switches to that slot. The choices survive restarts.
+- **Settings behave.** Closing a sub-page in the gear menu now closes the parent settings menu with it, instead of leaving it on screen for a moment and closing it later.
+- **Play means play.** "Play a song by …", "put on some music", "watch …" now go to the media player, with sound on for songs. The model is told never to use a browser search for those requests, and there is a backstop that redirects it if it does anyway. The video window is raised while something is playing.
+- **A fresh clone starts again.** The upstream `actions/` tools were missing from 0.1.0; they are back.
+
 ## The floating window
 
 `gui/overlay.py` is the window, and `jarvis_overlay.py` is the launcher the desktop shortcut points at. It is a real top-level window — frameless, translucent, always on top, `Tool` style — so it survives minimising everything else and behaves like a Rainmeter skin rather than an app you alt-tab to.
@@ -32,7 +39,7 @@ These are the changes that made a CPU-only setup usable:
 
 - **Ollama starts itself.** If the thinking model points at Ollama, the app makes sure the server is up before the first turn. On Windows it launches the tray app and closes its window straight away, so you get the icon and not the chat app. A headless `ollama serve` is left alone; `ollama serve` is the fallback if the tray app is missing.
 - **Thinking is off on local endpoints.** `providers/llm_openai.py` sends `reasoning_effort: "none"` for loopback addresses. With qwen3 that is the difference between 11–49 seconds and under a second for the same question.
-- **The slider.** The local thinking service shows three measured models — fast and dumb, best overall, smart and slow — instead of a dropdown of forty names with no hint which one is worth running.
+- **The slider.** The local thinking service shows three measured models — fast and dumb, best overall, smart and slow — instead of a dropdown of forty names with no hint which one is worth running. Click a name to replace it with your own model and label.
 - **Warmup.** A 5,000-token system prompt plus tools takes minutes to prefill on a CPU. The app primes the cache at connect, and stamps the clock on the last user turn only so the cached prefix stays valid.
 - **OpenCode bridge.** `plugins/opencode_bridger.py` turns coding requests into `opencode run` calls, discovers free models at runtime, rotates to the next one on a rate limit, and keeps every file it writes inside the projects folder.
 
@@ -119,6 +126,19 @@ Do not commit that file. It holds your API key.
 Slighty is built on [MARK LVII by FatihMakes](https://github.com/FatihMakes/Mark-LVII). The architecture, tool system, original reactor renderer and engine panel come from his project. Watch his setup video for the original experience: <https://www.youtube.com/@FatihMakes>.
 
 What this version adds is the floating overlay, the Ollama startup, the `reasoning_effort` change and the OpenCode bridge. Those are also the pieces that could go upstream.
+
+## Versions
+
+`main` is the current release. Numbered branches hold the work for a version while it is being made, and every finished version gets a tag and a GitHub release, so older builds stay downloadable:
+
+- `v0.1.5` — editable model slider, settings close fix, play requests go to the player
+- `v0.1.0` — first public version, the floating reactor core
+
+```
+git clone --branch v0.1.0 https://github.com/slightlyblockycircuit/slighty.git
+```
+
+Or download the source zip from the Releases page. Tags point at a fixed commit, so they always give you that exact version.
 
 ## License
 

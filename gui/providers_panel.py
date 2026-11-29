@@ -27,7 +27,8 @@ from PyQt6.QtGui import (
     QPen, QPixmap, QRadialGradient, QShortcut,
 )
 from PyQt6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
+    QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QPushButton, QScrollArea, QSizePolicy, QSplitter,
     QGraphicsScene, QGraphicsView, QGraphicsPixmapItem,
     QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QProgressBar, QSlider,
@@ -61,6 +62,70 @@ class _TierSlider(QSlider):
 
     def wheelEvent(self, event):  # noqa: N802 - Qt naming
         event.ignore()
+
+
+class _TierEditDialog(QDialog):
+    """Small editor for one model slot, opened by clicking its slider name."""
+
+    def __init__(self, tier: dict, have: set[str], parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("EDIT MODEL SLOT")
+        self.setModal(True)
+        self.setMinimumWidth(370)
+        self.setStyleSheet(f"""
+            QDialog {{ background: {C.BG}; color: {C.TEXT}; }}
+            QLabel {{ color: {C.TEXT_MED}; background: transparent; }}
+            QLineEdit {{ background: {C.DARK}; color: {C.WHITE};
+                border: 1px solid {C.BORDER_B}; border-radius: 3px;
+                padding: 5px 8px; }}
+            QCheckBox {{ color: {C.TEXT}; background: transparent; }}
+            QPushButton {{ background: transparent; color: {C.PRI};
+                border: 1px solid {C.BORDER_B}; border-radius: 3px;
+                padding: 5px 12px; }}
+            QPushButton:hover {{ border-color: {C.PRI}; }}
+        """)
+        lay = QVBoxLayout(self)
+        lay.setSpacing(8)
+
+        lay.addWidget(QLabel("MODEL NAME  (exact Ollama tag)"))
+        self.model = QLineEdit(str(tier.get("model") or ""))
+        self.model.setFont(hud_font(9))
+        lay.addWidget(self.model)
+
+        self.hint = QLabel("")
+        self.hint.setWordWrap(True)
+        self.hint.setFont(hud_font(7))
+        lay.addWidget(self.hint)
+
+        lay.addWidget(QLabel("QUICK-CHANGE NAME  (the text under the handle)"))
+        self.head = QLineEdit(str(tier.get("head") or ""))
+        self.head.setFont(hud_font(9))
+        lay.addWidget(self.head)
+
+        self.vision = QCheckBox("This model can see images")
+        self.vision.setChecked(bool(tier.get("vision")))
+        self.vision.setFont(hud_font(8))
+        lay.addWidget(self.vision)
+
+        def _check(text: str) -> None:
+            if not have:
+                self.hint.setText("server model list not loaded yet")
+            elif text.strip() in have:
+                self.hint.setText("downloaded on this server")
+            else:
+                self.hint.setText("not downloaded yet — pull it in Ollama, then REFRESH")
+
+        self.model.textChanged.connect(_check)
+        _check(self.model.text())
+
+        row = QHBoxLayout()
+        ok = QPushButton("SAVE")
+        ok.clicked.connect(self.accept)
+        cancel = QPushButton("CANCEL")
+        cancel.clicked.connect(self.reject)
+        row.addWidget(ok, 1)
+        row.addWidget(cancel, 1)
+        lay.addLayout(row)
 
 
 class ProvidersOverlay(_HudOverlay):
@@ -136,14 +201,16 @@ class ProvidersOverlay(_HudOverlay):
     def __init__(self, parent=None):
         super().__init__(parent)
         # Imported HERE, on the click — never at startup. See the class docstring.
-        from memory.config_manager import (get_coding_provider, get_pipeline,
-                                           get_provider_config,
+        from memory.config_manager import (get_coding_provider, get_local_tiers,
+                                           get_pipeline, get_provider_config,
                                            get_provider_mode, get_sidecar_first,
                                            get_sidecar_provider)
         from providers import registry
 
         self._registry = registry
         self._get_cfg = get_provider_config
+        # The three slider slots, editable by clicking their names.
+        self._tiers = get_local_tiers()
         # What the running engine was built from, before any edit here — see
         # _apply for why this cannot be read at APPLY time.
         self._opened_engine = self._engine_fingerprint()
@@ -775,7 +842,7 @@ class ProvidersOverlay(_HudOverlay):
             "HOW MUCH MODEL THIS MACHINE CAN AFFORD", 7, C.TEXT_DIM))
 
         slider = _TierSlider(Qt.Orientation.Horizontal)
-        slider.setRange(0, len(self._LOCAL_TIERS) - 1)
+        slider.setRange(0, len(self._tiers) - 1)
         slider.setSingleStep(1)
         slider.setPageStep(1)
         slider.setTickPosition(QSlider.TickPosition.TicksBelow)
@@ -796,14 +863,18 @@ class ProvidersOverlay(_HudOverlay):
 
         names = QHBoxLayout(); names.setSpacing(8)
         legend = []
-        last = len(self._LOCAL_TIERS) - 1
-        for i, (_m, head, cost, _v) in enumerate(self._LOCAL_TIERS):
-            lb = self._label(f"{head}\n{cost}", 7)
-            lb.setAlignment(Qt.AlignmentFlag.AlignLeft if i == 0 else
-                            (Qt.AlignmentFlag.AlignRight if i == last
-                             else Qt.AlignmentFlag.AlignHCenter))
-            names.addWidget(lb, 1)
-            legend.append(lb)
+        aligns = []
+        last = len(self._tiers) - 1
+        for i, tier in enumerate(self._tiers):
+            btn = QPushButton(f"{tier['head']}\n{tier['cost']}")
+            btn.setFont(hud_font(7))
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setToolTip("Click to edit model name and quick-change label")
+            btn.clicked.connect(lambda _=False, s=sid, k=i: self._edit_tier(s, k))
+            names.addWidget(btn, 1)
+            legend.append(btn)
+            aligns.append("left" if i == 0 else
+                          ("right" if i == last else "center"))
         lay.addLayout(names)
 
         detail = self._label("", 7, C.TEXT_DIM)
@@ -814,11 +885,12 @@ class ProvidersOverlay(_HudOverlay):
             for i, lb in enumerate(legend):
                 lb.setStyleSheet(
                     f"color: {C.PRI if i == index else C.TEXT_DIM}; "
-                    f"background: transparent; border: none;")
+                    f"background: transparent; border: none; "
+                    f"text-align: {aligns[i]};")
 
         model = self._field_value(sid, "model")
-        index = next((i for i, t in enumerate(self._LOCAL_TIERS)
-                      if t[0] == model), -1)
+        index = next((i for i, t in enumerate(self._tiers)
+                      if t["model"] == model), -1)
         blocker = QSignalBlocker(slider)
         slider.setValue(max(0, index))
         blocker.unblock()
@@ -828,7 +900,7 @@ class ProvidersOverlay(_HudOverlay):
         def picked(value: int) -> None:
             self._tier_picked(sid, value)
             paint(value)
-            detail.setText(self._tier_text(sid, self._LOCAL_TIERS[value][0]))
+            detail.setText(self._tier_text(sid, self._tiers[value]["model"]))
 
         slider.valueChanged.connect(picked)
         slider.released.connect(lambda s=slider: picked(s.value()))
@@ -837,15 +909,44 @@ class ProvidersOverlay(_HudOverlay):
     def _tier_text(self, sid: str, model: str) -> str:
         """The line under the slider: which model, what it costs, and whether
         it is actually on this machine yet."""
-        tier = next((t for t in self._LOCAL_TIERS if t[0] == model), None)
+        tier = next((t for t in self._tiers if t["model"] == model), None)
         if tier is None:
-            return (f"in use: {model or 'nothing chosen yet'}  —  not one of "
-                    f"these three; move the handle to switch to one that is")
-        text = f"in use: {tier[0]}  —  {tier[2]}"
+            return f"in use: {model or 'nothing chosen yet'}  —  saved from the model box above"
+        text = f"in use: {tier['model']}  —  {tier['cost']}"
         have = {str(v) for v, _l in (self._model_cache.get(sid) or [])}
         if have and model not in have:
             text += "  —  not downloaded yet (pull it in Ollama, then REFRESH)"
         return text
+
+    def _edit_tier(self, sid: str, index: int) -> None:
+        """Click a slider name: edit that slot's model and quick-change label.
+
+        Saving also makes that slot the active model, so the names double as
+        shortcuts for switching. Cancelling changes nothing.
+        """
+        if not 0 <= index < len(self._tiers):
+            return
+        tier = self._tiers[index]
+        have = {str(v) for v, _l in (self._model_cache.get(sid) or [])}
+        dlg = _TierEditDialog(tier, have, self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        name = dlg.model.text().strip()
+        if not name:
+            return
+        tier["model"] = name
+        tier["head"] = dlg.head.text().strip() or tier["head"]
+        tier["vision"] = dlg.vision.isChecked()
+        try:
+            from memory.config_manager import save_local_tiers
+            save_local_tiers(self._tiers)
+        except Exception:
+            pass
+        # Keep the form, the slider and the stored provider config in step.
+        self._set_field(sid, "model", name)
+        self._tier_picked(sid, index)
+        self._remember_edits()
+        QTimer.singleShot(0, self._rebuild_body)
 
     def _tier_picked(self, sid: str, index: int) -> None:
         """Move the form (and what is stored) onto one preset.
@@ -855,9 +956,10 @@ class ProvidersOverlay(_HudOverlay):
         above has to agree with the handle below, and a redraw caused by
         anything else must not bring the old name back.
         """
-        if not 0 <= index < len(self._LOCAL_TIERS):
+        if not 0 <= index < len(self._tiers):
             return
-        model, _head, _cost, sees = self._LOCAL_TIERS[index]
+        tier = self._tiers[index]
+        model, sees = tier["model"], tier["vision"]
         self._set_field(sid, "model", model)
         self._set_field(sid, "vision", "1" if sees else "")
         try:

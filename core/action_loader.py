@@ -228,11 +228,9 @@ def discover_actions(actions_dir: Path, reserved_names: set[str] | None = None,
     valid: dict[str, ActionRecord] = {}
     all_records: list[ActionRecord] = []
 
-    # Tools switched off on purpose. Kept here rather than deleted from the
-    # actions folder so they can be re-enabled by removing one line.
-    # video_player: played video on the assistant's own display — the user
-    # does not want that surface at all.
-    disabled = {"video_player"}
+    # Tools switched off on purpose. The media player is enabled: a "play"
+    # request must reach a playable stream, not a browser search box.
+    disabled = set()
 
     files = sorted(actions_dir.glob("*.py"), key=lambda p: p.name)  # deterministic order
     for path in files:

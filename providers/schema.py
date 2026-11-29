@@ -80,6 +80,9 @@ _LIVE_ONLY = ("behavior", "scheduling")
 # the first draft of this list said "set_reminder" and the tool is called
 # "reminder", which would have quietly demoted it to an extra.
 CORE_TOOLS: tuple[str, ...] = (
+    # Playback is ranked ahead of the browser tools: a "play song" request
+    # must see the media tool first, not a search/type tool.
+    "video_player",
     "open_app",
     "computer_settings",
     "computer_control",
@@ -91,7 +94,6 @@ CORE_TOOLS: tuple[str, ...] = (
     "recall_memory",
     "undo",
     "reminder",
-    "video_player",
     "close_camera",
 )
 
