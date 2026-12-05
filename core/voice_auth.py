@@ -345,7 +345,7 @@ class VoiceAuthenticator:
             )
 
         meta = {
-            "version": "0.1.7",
+            "version": "0.1.8",
             "sample_count": int(mat.shape[0]),
             "dim": int(mat.shape[1]),
             "consistency": round(consistency, 4),

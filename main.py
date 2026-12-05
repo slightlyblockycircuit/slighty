@@ -1,4 +1,4 @@
-"""Slighty V0.1.7 — Application launcher."""
+"""Slighty V0.1.8 — Application launcher."""
 from __future__ import annotations
 
 import asyncio
@@ -62,7 +62,7 @@ from ui import SlightyUI  # noqa: E402
 def main() -> None:
     if os.name == "nt":
         import ctypes
-        _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\SLIGHTY_V017_overlay")
+        _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\SLIGHTY_V018_overlay")
         if ctypes.windll.kernel32.GetLastError() == 183:
             print("[Slighty] Already running.")
             return

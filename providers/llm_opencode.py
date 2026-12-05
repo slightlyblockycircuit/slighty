@@ -19,13 +19,37 @@ _TOOL_JSON_RE = re.compile(r"```(?:json|JSON)?\s*(\{.*?\}|\[.*?\])\s*```", re.S)
 
 
 def detect_opencode_cli(explicit_cmd: str = "") -> tuple[str, bool]:
-    """Locate the opencode CLI executable on Windows/macOS/Linux."""
+    """Locate the OpenCode CLI executable (prefers OpenCode Desktop v2 CLI, then PATH/npm)."""
     explicit = (explicit_cmd or "").strip().strip('"')
     if explicit:
         p = Path(explicit)
         if p.is_file():
             return str(p), True
         found = shutil.which(explicit)
+        if found:
+            return found, True
+    if sys.platform == "win32":
+        appdata = Path(os.environ.get("APPDATA", ""))
+        local = Path(os.environ.get("LOCALAPPDATA", ""))
+        # OpenCode Desktop v2 bundled/updated CLI exes (newest version folder first)
+        cli_root = appdata / "ai.opencode.desktop" / "cli"
+        if cli_root.is_dir():
+            for d in sorted(cli_root.iterdir(), key=lambda x: x.name, reverse=True):
+                exe = d / "opencode-cli.exe"
+                if exe.is_file():
+                    return str(exe), True
+        for cand in (
+            local / "Programs" / "ai.opencode.desktop" / "resources" / "opencode-cli.exe",
+            appdata / "npm" / "opencode.cmd",
+            appdata / "npm" / "opencode.exe",
+            local / "pnpm" / "opencode.cmd",
+            Path.home() / ".bun" / "bin" / "opencode.exe",
+            Path.home() / ".opencode" / "bin" / "opencode.exe",
+        ):
+            if cand.is_file():
+                return str(cand), True
+    for name in ("opencode-cli", "opencode", "opencode.cmd", "opencode.exe"):
+        found = shutil.which(name)
         if found:
             return found, True
     try:
@@ -35,24 +59,36 @@ def detect_opencode_cli(explicit_cmd: str = "") -> tuple[str, bool]:
             return cmd, True
     except Exception:
         pass
-    for name in ("opencode", "opencode.cmd", "opencode.exe"):
-        found = shutil.which(name)
-        if found:
-            return found, True
-    if sys.platform == "win32":
-        appdata = Path(os.environ.get("APPDATA", ""))
-        local = Path(os.environ.get("LOCALAPPDATA", ""))
-        home = Path.home()
-        for cand in (
-            appdata / "npm" / "opencode.cmd",
-            appdata / "npm" / "opencode.exe",
-            local / "pnpm" / "opencode.cmd",
-            home / ".bun" / "bin" / "opencode.exe",
-            home / ".opencode" / "bin" / "opencode.exe",
-        ):
-            if cand.is_file():
-                return str(cand), True
     return "", False
+
+
+def list_opencode_models(explicit_cmd: str = "", timeout: float = 10.0) -> list[str]:
+    """Query `<opencode> models` and return prioritized model IDs."""
+    cmd_exe, found = detect_opencode_cli(explicit_cmd)
+    if not found:
+        return []
+    try:
+        kw: dict[str, Any] = {
+            "stdin": subprocess.DEVNULL,
+            "capture_output": True,
+            "text": True,
+            "timeout": timeout,
+            "encoding": "utf-8",
+            "errors": "replace",
+        }
+        if sys.platform == "win32":
+            kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+        proc = subprocess.run([cmd_exe, "models"], **kw)
+        raw = [ln.strip() for ln in (proc.stdout or "").splitlines() if "/" in ln and not ln.strip().startswith("-")]
+        if not raw:
+            return []
+        # Prioritize ready-to-run OpenCode free, Groq, Google, then other models
+        preferred_prefixes = ("opencode/", "groq/", "google/")
+        head = [m for m in raw if m.startswith(preferred_prefixes)]
+        tail = [m for m in raw if not m.startswith(preferred_prefixes)]
+        return head + tail
+    except Exception:
+        return []
 
 
 def _msg_to_text(content: Any) -> str:
@@ -197,7 +233,12 @@ def _parse_opencode_json_output(raw: str) -> str:
         if ev.get("type") == "text" and isinstance(part, dict) and part.get("text"):
             chunks.append(str(part["text"]))
         elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("error") or "OpenCode returned an error"))
+            err = ev.get("error")
+            if isinstance(err, dict):
+                msg = err.get("message") or (err.get("data") or {}).get("message") or str(err)
+            else:
+                msg = str(err or "OpenCode returned an error")
+            raise RuntimeError(str(msg))
     return "\n".join(chunks).strip()
 
 
@@ -248,20 +289,19 @@ class OpenCodeLLM:
                     raise RuntimeError(text_out)
             return text_out
 
-    def _run_via_cli(self, prompt: str, timeout: float) -> str:
-        cmd_exe, found = detect_opencode_cli(self.command)
-        if not found:
-            raise RuntimeError(
-                "OpenCode CLI not found on PATH. Install OpenCode or set the executable/server URL in Setup."
-            )
-        argv = [cmd_exe, "run", "--format", "json"]
+    def _invoke_cli_once(self, cmd_exe: str, prompt: str, model: str, timeout: float) -> str:
+        argv = [cmd_exe, "run"]
+        if "opencode-cli" in Path(cmd_exe).name.lower():
+            argv.append("--auto")
+        argv.extend(["--format", "json"])
         if self.server_url:
             argv.extend(["--attach", self.server_url])
-        if self.model:
-            argv.extend(["-m", self.model])
+        if model:
+            argv.extend(["-m", model])
         argv.append(prompt)
 
         kw: dict[str, Any] = {
+            "stdin": subprocess.DEVNULL,
             "capture_output": True,
             "text": True,
             "timeout": timeout,
@@ -278,6 +318,38 @@ class OpenCodeLLM:
             err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
             raise RuntimeError(f"OpenCode failed: {err[:220]}")
         return (proc.stdout or "").strip()
+
+    def _run_via_cli(self, prompt: str, timeout: float) -> str:
+        cmd_exe, found = detect_opencode_cli(self.command)
+        if not found:
+            raise RuntimeError(
+                "OpenCode CLI not found on PATH. Install OpenCode or set the executable/server URL in Setup."
+            )
+        if self.model:
+            return self._invoke_cli_once(cmd_exe, prompt, self.model, timeout)
+
+        # No explicit model configured: try OpenCode default first; if OpenCode's
+        # default hits an integrator/quota/unstarted-local error, automatically step
+        # through available configured models cleanly.
+        tried: list[str] = []
+        last_err: Exception | None = None
+        candidates = [""]
+        for pref in (
+            "opencode/flint-40b-free",
+            "opencode/deepseek-v4.1-flash-free",
+            "groq/openai/gpt-oss-20b",
+            "google/gemini-3.5-flash-lite",
+            "opencode/big-pickle",
+        ):
+            if pref not in candidates:
+                candidates.append(pref)
+        for cand in candidates:
+            tried.append(cand or "default")
+            try:
+                return self._invoke_cli_once(cmd_exe, prompt, cand, min(timeout, 35.0 if cand == "" else timeout))
+            except Exception as exc:
+                last_err = exc
+        raise RuntimeError(f"OpenCode failed ({', '.join(tried[:3])}): {last_err}")
 
     def complete(
         self,

@@ -1,4 +1,4 @@
-"""Slighty V0.1.7 — GitHub release checker & personal-data-preserving auto-updater."""
+"""Slighty V0.1.8 — GitHub release checker & personal-data-preserving auto-updater."""
 from __future__ import annotations
 
 import hashlib
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-CURRENT_VERSION = "0.1.7"
+CURRENT_VERSION = "0.1.8"
 REPO_SLUG = "slightlyblockycircuit/slighty"
 API_RELEASE_URL = f"https://api.github.com/repos/{REPO_SLUG}/releases/latest"
 API_TAGS_URL = f"https://api.github.com/repos/{REPO_SLUG}/tags?per_page=10"

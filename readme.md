@@ -1,8 +1,14 @@
-# Slighty V0.1.7
+# Slighty V0.1.8
 
-An always-listening desktop AI orchestrator with a **parallel sub-agent swarm**, **speaker verification (Voice Lock)**, **floating reactor-core overlay**, and full **Gemini Live + Local Pipeline (Ollama / Whisper / Piper)** support.
+An independent, always-listening floating reactor-core AI orchestrator with a **parallel sub-agent swarm**, **3-mode engine setup** (**Gemini API**, **Local Ollama**, or **OpenCode**), **speaker verification (Voice Lock)**, and **personal-data-preserving GitHub auto-updates**.
 
-## What's New in V0.1.7
+## What's New in V0.1.8
+
+- **Floating Reactor Core Experience & 3-Mode Setup**
+  - Runs strictly as the sleek floating reactor core and compact glass popups (no full-screen HUD window).
+  - First-launch setup features three color-coded choices: **Red (Gemini API)**, **Blue (Local AI via Ollama)**, and **Black (OpenCode CLI / Server)** — powering both the always-listening orchestrator and parallel sub-agent swarm cleanly.
+- **GitHub Auto-Updater (`core/updater.py`, `gui/update_panel.py`)**
+  - Checks GitHub automatically at launch with a clickable notification banner and adds **Check for Updates** in Settings, preserving API keys, config, Voice Lock profile, memories, reports, and voices.
 
 - **Always-Listening Orchestrator + Parallel Sub-Agents (`core/swarm/`, `core/orchestrator.py`)**
   - The main voice/chat model acts as an always-listening orchestrator. Ask it to *"find me the best PC parts under $600"*, *"make a Python maze game using pygame"*, and *"what is the best Espressif MCU?"* back-to-back or in one breath — each task spawns an independent sub-agent running **concurrently** (`max_parallel=6`, configurable up to 12) while you keep talking.
@@ -14,7 +20,7 @@ An always-listening desktop AI orchestrator with a **parallel sub-agent swarm**,
   - Train Slighty locally on 2–4 short voice samples (MFCC + delta + pitch + spectral shape voiceprint stored in `config/voice_profile.npz`).
   - When enabled, Slighty verifies the speaker locally before forwarding audio in both Gemini Live and Local Pipeline modes, ignoring other voices and room chatter. Includes live **Test My Voice** scoring and `Relaxed` / `Balanced` / `Strict` thresholds.
 - **Custom Slighty Core & UI Architecture**
-  - Clean modular Slighty V0.1.7 components (`core/orchestrator.py`, `core/self_commands.py`, `core/audio_visemes.py`, `core/swarm/`, `core/voice_auth.py`, `core/updater.py`).
+  - Clean modular Slighty V0.1.8 components (`core/orchestrator.py`, `core/self_commands.py`, `core/audio_visemes.py`, `core/swarm/`, `core/voice_auth.py`, `core/updater.py`, `providers/llm_opencode.py`).
 
 ## Quick Start
 

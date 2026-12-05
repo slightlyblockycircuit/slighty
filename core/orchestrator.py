@@ -1,4 +1,4 @@
-"""Slighty V0.1.7 — Always-listening voice & text orchestrator with parallel tool/sub-agent dispatch."""
+"""Slighty V0.1.8 — Always-listening voice & text orchestrator with parallel tool/sub-agent dispatch."""
 from __future__ import annotations
 
 import asyncio
@@ -1729,7 +1729,7 @@ class SlightyOrchestrator:
                 raise RuntimeError(f"{llm_id} needs: {', '.join(missing)}")
             try:
                 from core import ollama_runtime
-                if ollama_runtime.is_ollama(cfg):
+                if llm_id != "opencode" and ollama_runtime.is_ollama(cfg):
                     ollama_runtime.ensure_running(cfg, log=self.ui.write_log)
             except Exception:
                 pass
@@ -1846,11 +1846,11 @@ class SlightyOrchestrator:
                     if self._wake_enabled and wake_ok and (first_connect or not self._awake):
                         self._awake = False
                         self.ui.set_state("SLEEPING")
-                        self.ui.write_log("SYS: Slighty V0.1.7 online (sleeping). Say 'Hey Jarvis' to wake.")
+                        self.ui.write_log("SYS: Slighty V0.1.8 online (sleeping). Say 'Hey Jarvis' to wake.")
                     else:
                         self._awake = True
                         self.ui.set_state("LISTENING")
-                        self.ui.write_log("SYS: Slighty V0.1.7 online — Always-Listening Orchestrator ready.")
+                        self.ui.write_log("SYS: Slighty V0.1.8 online — Always-Listening Orchestrator ready.")
 
                     if not self._platform_notes_shown:
                         self._platform_notes_shown = True

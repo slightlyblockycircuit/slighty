@@ -41,17 +41,16 @@ def base_url(cfg: dict | None) -> str:
 
 
 def is_ollama(cfg: dict | None) -> bool:
-    """True when a provider config points at Ollama.
-
-    The catalog entry is the reliable signal, because the panel stores which
-    preset was picked. The port is the fallback for a config written before
-    that entry existed: 11434 is Ollama's, and no other local server uses it.
-    """
+    """True when a provider config explicitly points at Ollama."""
     cfg = cfg or {}
+    if cfg.get("command") or cfg.get("server_url"):
+        return False
     if str(cfg.get("catalog") or "").strip().lower() == "ollama":
         return True
-    url = base_url(cfg)
-    authority = url.split("//", 1)[-1].split("/", 1)[0]
+    raw_url = str(cfg.get("base_url") or cfg.get("endpoint") or "").strip()
+    if not raw_url:
+        return False
+    authority = raw_url.split("//", 1)[-1].split("/", 1)[0]
     port = authority.rsplit(":", 1)[-1] if ":" in authority else ""
     return port == "11434"
 

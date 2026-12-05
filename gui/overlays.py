@@ -48,6 +48,7 @@ class SetupOverlay(QWidget):
     done = pyqtSignal(str, str)
     done_cfg = pyqtSignal(dict)
     _ollama_sig = pyqtSignal(list, str)
+    _oc_models_sig = pyqtSignal(list)
     _OW, _OH = 480, 520
 
     def __init__(self, parent=None):
@@ -68,6 +69,7 @@ class SetupOverlay(QWidget):
         self._sel_os = detected
         self._sel_mode = "gemini"
         self._ollama_sig.connect(self._on_ollama_models, Qt.ConnectionType.QueuedConnection)
+        self._oc_models_sig.connect(self._on_opencode_models, Qt.ConnectionType.QueuedConnection)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 18, 24, 18)
@@ -221,13 +223,40 @@ class SetupOverlay(QWidget):
         oc_row.addWidget(brw_btn)
         o_lay.addLayout(oc_row)
 
-        o_lay.addWidget(_lbl("MODEL OVERRIDE (OPTIONAL)", 8, True, "#b1bac4", Qt.AlignmentFlag.AlignLeft))
-        self._oc_model = QLineEdit()
-        self._oc_model.setPlaceholderText("Leave blank for OpenCode default (e.g. opencode/big-pickle)")
-        self._oc_model.setFont(hud_font(9))
+        o_lay.addWidget(_lbl("OPENCODE MODEL (AUTO OR CHOOSE)", 8, True, "#b1bac4", Qt.AlignmentFlag.AlignLeft))
+        ocm_row = QHBoxLayout()
+        ocm_row.setSpacing(6)
+        self._oc_model = QComboBox()
+        self._oc_model.setEditable(True)
+        self._oc_model.addItems([
+            "",
+            "opencode/flint-40b-free",
+            "opencode/deepseek-v4.1-flash-free",
+            "groq/openai/gpt-oss-20b",
+            "google/gemini-3.5-flash-lite",
+            "opencode/big-pickle",
+        ])
+        self._oc_model.setCurrentText("opencode/flint-40b-free")
         self._oc_model.setFixedHeight(30)
-        self._oc_model.setStyleSheet(self._oc_target.styleSheet())
-        o_lay.addWidget(self._oc_model)
+        self._oc_model.setFont(hud_font(9))
+        self._oc_model.setStyleSheet("""
+            QComboBox {
+                background: #06070a; color: #f0f6fc;
+                border: 1px solid #484f58; border-radius: 4px; padding: 3px 8px;
+            }
+            QComboBox QAbstractItemView {
+                background: #0d1117; color: #f0f6fc; selection-background-color: #30363d;
+            }
+        """)
+        ocm_row.addWidget(self._oc_model, stretch=1)
+        oc_ref_btn = QPushButton("↻")
+        oc_ref_btn.setFixedSize(34, 30)
+        oc_ref_btn.setToolTip("Refresh available OpenCode models")
+        oc_ref_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        oc_ref_btn.setStyleSheet(brw_btn.styleSheet())
+        oc_ref_btn.clicked.connect(self._refresh_opencode_models)
+        ocm_row.addWidget(oc_ref_btn)
+        o_lay.addLayout(ocm_row)
 
         self._oc_status = _lbl(
             "Both always-listening orchestrator and parallel sub-agent swarm connect to OpenCode.",
@@ -298,20 +327,55 @@ class SetupOverlay(QWidget):
         if mode == "local":
             QTimer.singleShot(40, self._refresh_ollama)
         elif mode == "opencode":
-            QTimer.singleShot(40, self._detect_opencode_status)
+            self._detect_opencode_status()
 
     def _detect_opencode_status(self) -> None:
         try:
             from providers.llm_opencode import detect_opencode_cli
-            cmd, ok = detect_opencode_cli(self._oc_target.text().strip())
+            cur = self._oc_target.text().strip()
+            cmd, ok = detect_opencode_cli("" if cur.lower().startswith(("http://", "https://")) else cur)
             if ok:
-                self._oc_status.setText(f"OpenCode CLI detected: {cmd}")
+                if not cur:
+                    self._oc_target.setText(cmd)
+                self._oc_status.setStyleSheet("color: #56d364; background: transparent;")
+                self._oc_status.setText(f"✓ Auto-detected OpenCode: {cmd}")
+                QTimer.singleShot(30, self._refresh_opencode_models)
             else:
+                self._oc_status.setStyleSheet("color: #f0883e; background: transparent;")
                 self._oc_status.setText(
-                    "CLI not detected on PATH — enter OpenCode exe path or `opencode serve` URL (e.g. http://127.0.0.1:4096)."
+                    "OpenCode CLI not auto-found — browse for opencode-cli.exe or enter server URL (e.g. http://127.0.0.1:4096)."
                 )
         except Exception:
             pass
+
+    def _refresh_opencode_models(self) -> None:
+        cur_target = self._oc_target.text().strip()
+        cmd_arg = "" if cur_target.lower().startswith(("http://", "https://")) else cur_target
+
+        def _worker():
+            try:
+                from providers.llm_opencode import list_opencode_models
+                models = list_opencode_models(cmd_arg, timeout=10.0)
+                if models:
+                    self._oc_models_sig.emit(models)
+            except Exception:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_opencode_models(self, models: list) -> None:
+        if not models:
+            return
+        cur = self._oc_model.currentText().strip()
+        self._oc_model.clear()
+        self._oc_model.addItem("")
+        self._oc_model.addItems(models)
+        if cur and cur in models:
+            self._oc_model.setCurrentText(cur)
+        elif "opencode/flint-40b-free" in models:
+            self._oc_model.setCurrentText("opencode/flint-40b-free")
+        elif cur:
+            self._oc_model.setCurrentText(cur)
 
     def _browse_opencode(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Locate OpenCode executable")
@@ -401,7 +465,7 @@ class SetupOverlay(QWidget):
                 "mode": "opencode",
                 "os_system": self._sel_os,
                 "opencode_target": self._oc_target.text().strip(),
-                "opencode_model": self._oc_model.text().strip(),
+                "opencode_model": self._oc_model.currentText().strip(),
             }
             self.done_cfg.emit(payload)
             self.done.emit("", self._sel_os)
