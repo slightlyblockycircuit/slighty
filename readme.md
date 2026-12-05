@@ -5,7 +5,7 @@ An always-listening desktop AI orchestrator with a **parallel sub-agent swarm**,
 ## What's New in V0.1.7
 
 - **Always-Listening Orchestrator + Parallel Sub-Agents (`core/swarm/`, `core/orchestrator.py`)**
-  - The main voice/chat model acts as an always-listening orchestrator. Ask it to *"find me the best PC parts under 60k INR"*, *"make a Python maze game using pygame"*, and *"what is the best Espressif MCU?"* back-to-back or in one breath — each task spawns an independent sub-agent running **concurrently** (`max_parallel=6`, configurable up to 12) while you keep talking.
+  - The main voice/chat model acts as an always-listening orchestrator. Ask it to *"find me the best PC parts under $600"*, *"make a Python maze game using pygame"*, and *"what is the best Espressif MCU?"* back-to-back or in one breath — each task spawns an independent sub-agent running **concurrently** (`max_parallel=6`, configurable up to 12) while you keep talking.
   - **Parallel Tool Execution inside Sub-Agents:** Every sub-agent executes multi-tool rounds concurrently via `ThreadPoolExecutor` and includes `parallel_search` (up to 8 concurrent searches) and `parallel_fetch` (up to 6 concurrent page fetches). Deep research (`researcher`) investigates sub-questions in parallel.
   - **Autonomous Coder Sub-Agent (`coder`):** Builds, tests, and verifies complete projects inside `Desktop\slight works\<project>` using OpenCode when installed or Slighty's native parallel file writer & test runner.
   - **Live Swarm Monitor (`gui/swarm_panel.py`):** Switch between `CHAT` and `SWARM (n)` right inside the floating glass overlay to inspect active sub-agents, rounds, elapsed timers, live steps, wrap-up, or cancel.
