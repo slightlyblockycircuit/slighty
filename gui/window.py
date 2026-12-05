@@ -1046,12 +1046,10 @@ class MainWindow(QMainWindow):
 
             # ── Windows ───────────────────────────────────────────────────────
             if _os == "Windows":
-                pythonw  = python.parent / "pythonw.exe"
-                target   = str(pythonw if pythonw.exists() else python)
-                lnk      = str(desktop / "J.A.R.V.I.S.lnk")
-                icon_loc = str(ico_path) if ico_path.exists() else f"{target},0"
-                self._create_lnk_windows(lnk, target, str(script),
-                                         str(script.parent), icon_loc)
+                from core.install_app import create_desktop_shortcut as _win_sc
+                ok, sc_msg = _win_sc()
+                self._log.append_log(("SYS: " if ok else "ERR: ") + sc_msg)
+                return
 
             # ── macOS — proper .app bundle (no Terminal window) ───────────────
             elif _os == "Darwin":
@@ -1186,6 +1184,8 @@ class MainWindow(QMainWindow):
         self._fit_video()
 
     def _update_metrics(self):
+        if not self.isVisible():
+            return
         snap = _metrics.snapshot()
 
         cpu, mem = snap["cpu"], snap["mem"]
@@ -1297,6 +1297,8 @@ class MainWindow(QMainWindow):
         return w
 
     def _tick_clock(self):
+        if not self.isVisible():
+            return
         self._clock_lbl.setText(time.strftime("%H:%M:%S"))
         self._date_lbl.setText(time.strftime("%a %d %b %Y"))
 
@@ -1558,6 +1560,8 @@ class MainWindow(QMainWindow):
         self._show_content("ROUTINE", "\n".join(lines)[:4000])
 
     def _refresh_tasks(self) -> None:
+        if not self.isVisible():
+            return
         if getattr(self, "_tasks_stack", None) is not None and self._tasks_stack.currentIndex() == 1:
             self._refresh_routines()
             return
@@ -1666,6 +1670,7 @@ class MainWindow(QMainWindow):
         _btn("🔒  VOICE LOCK & TRAIN", self._open_voice_lock, self._BTN_PRI)
         _btn("🎧  AUDIO DEVICES", self._open_audio_devices)
         _btn("🧠  MEMORY", self._open_memory_panel)
+        _btn("📥  IMPORT MEMORY (OLD)", self._open_import_memory)
         _btn("🧩  PLUGINS", self._open_plugin_manager)
         _btn("⚙  PLUGIN SETTINGS", self._open_plugin_settings)
         _btn("🔌  ENGINE && PROVIDERS", self._open_providers)
@@ -2872,6 +2877,26 @@ class MainWindow(QMainWindow):
         self._centre_overlay(ov)
         self._memory_overlay = ov
 
+    def _open_import_memory(self):
+        from gui.import_panel import ImportMemoryOverlay
+        ov = ImportMemoryOverlay(parent=self._utility_parent())
+        ov.imported.connect(lambda _msg: self._on_memory_imported())
+        self._centre_overlay(ov)
+        self._import_memory_overlay = ov
+
+    def _on_memory_imported(self):
+        self._refresh_identity_rows()
+        if not self._ready and self._check_config():
+            self._ready = True
+            self._apply_state("LISTENING")
+            if getattr(self, "_overlay", None) is not None:
+                self._overlay.hide()
+                self._overlay = None
+            host = getattr(self, "_overlay_utility_host", None)
+            if host is not None:
+                host.hide()
+        self._log.append_log("SYS: Older memory & settings imported without modifying the old version.")
+
     def _open_voice_lock(self):
         from gui.voice_trainer import VoiceLockOverlay
         ov = VoiceLockOverlay(parent=self._utility_parent())
@@ -3131,6 +3156,7 @@ class MainWindow(QMainWindow):
         host = getattr(self, "_overlay_utility_host", None)
         ov = SetupOverlay(parent=host or self.centralWidget())
         ov.done_cfg.connect(self._on_setup_done_cfg)
+        ov.import_requested.connect(self._open_import_memory)
         if host is not None and hasattr(host, "show_page"):
             ov.setParent(host)
             host.show_page(ov, SetupOverlay._OW, SetupOverlay._OH)

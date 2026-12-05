@@ -47,9 +47,11 @@ from gui.widgets import HoloPanel
 class SetupOverlay(QWidget):
     done = pyqtSignal(str, str)
     done_cfg = pyqtSignal(dict)
+    import_requested = pyqtSignal()
     _ollama_sig = pyqtSignal(list, str)
     _oc_models_sig = pyqtSignal(list)
-    _OW, _OH = 480, 520
+    _older_sig = pyqtSignal(list)
+    _OW, _OH = 480, 540
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -70,6 +72,7 @@ class SetupOverlay(QWidget):
         self._sel_mode = "gemini"
         self._ollama_sig.connect(self._on_ollama_models, Qt.ConnectionType.QueuedConnection)
         self._oc_models_sig.connect(self._on_opencode_models, Qt.ConnectionType.QueuedConnection)
+        self._older_sig.connect(self._on_older_found, Qt.ConnectionType.QueuedConnection)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 18, 24, 18)
@@ -293,7 +296,37 @@ class SetupOverlay(QWidget):
         self._launch_btn.clicked.connect(self._submit)
         layout.addWidget(self._launch_btn)
 
+        self._import_old_btn = QPushButton("📥  IMPORT MEMORY FROM OLDER VERSION")
+        self._import_old_btn.setFont(hud_font(8, QFont.Weight.Bold))
+        self._import_old_btn.setFixedHeight(28)
+        self._import_old_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._import_old_btn.setStyleSheet(f"""
+            QPushButton {{
+                background: rgba(0, 212, 255, 22); color: {C.PRI};
+                border: 1px solid {C.BORDER_B}; border-radius: 4px;
+            }}
+            QPushButton:hover {{ background: {C.PRI_GHO}; color: {C.WHITE}; }}
+        """)
+        self._import_old_btn.clicked.connect(self.import_requested.emit)
+        self._import_old_btn.hide()
+        layout.addWidget(self._import_old_btn)
+
         self._select_mode("gemini")
+        QTimer.singleShot(120, self._scan_older_versions)
+
+    def _scan_older_versions(self) -> None:
+        def _w():
+            try:
+                from core.install_app import discover_older_installs
+                self._older_sig.emit(discover_older_installs())
+            except Exception:
+                pass
+        threading.Thread(target=_w, daemon=True).start()
+
+    def _on_older_found(self, items: list) -> None:
+        if items:
+            self._import_old_btn.setText(f"📥  IMPORT MEMORY FROM OLDER VERSION ({len(items)} FOUND)")
+            self._import_old_btn.show()
 
     def _select_mode(self, mode: str) -> None:
         self._sel_mode = mode

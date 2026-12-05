@@ -103,13 +103,15 @@ class _SysMetrics:
         self._nv_unix   = None         # cached (lib, dev) for Linux/macOS NVML
         self._wmi_conn  = None         # cached WMI connection (creating one is slow)
         self._wmi_ok    = None         # None=untested, False=unavailable here
+        self._last_read = 0.0
         t = threading.Thread(target=self._loop, daemon=True)
         t.start()
 
     def _loop(self):
         while self._running:
             try:
-                self._update()
+                if (time.monotonic() - self._last_read) < 12.0:
+                    self._update()
             except Exception:
                 pass
             time.sleep(2.0)
@@ -224,6 +226,7 @@ class _SysMetrics:
         return -1.0   # N/A — zero subprocess on all platforms
 
     def snapshot(self) -> dict:
+        self._last_read = time.monotonic()
         with self._lock:
             return {
                 "cpu": self.cpu,

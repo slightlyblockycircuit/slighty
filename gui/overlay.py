@@ -762,7 +762,7 @@ class OverlayWindow(QWidget):
         # use the same widget stack and geometry, so the controls always appear
         # where the original menu was.
         self._drawer_host = UtilityShell()
-        self._drawer_host.setFixedSize(440, 468)
+        self._drawer_host.setFixedSize(440, 508)
         self._drawer_host.installEventFilter(self)
         self._panel_hover = {"gear": False, "sliders": False}
         self._icon_hover = {"gear": False, "sliders": False}
@@ -776,7 +776,7 @@ class OverlayWindow(QWidget):
                 for panel in (self._setup_panel, self._controls_panel):
                     if panel is not None:
                         panel.setFixedWidth(440)
-                        panel.setFixedHeight(468)
+                        panel.setFixedHeight(508)
                         panel.installEventFilter(self)
         except Exception:
             self._setup_panel = None
@@ -1474,9 +1474,9 @@ class OverlayWindow(QWidget):
             return
         other = "sliders" if kind == "gear" else "gear"
         self._return_panel = panel
-        host.setFixedSize(440, 468)
+        host.setFixedSize(440, 508)
         host.setGeometry(self._popup_rect(host, host.size()))
-        host.show_page(panel, 440, 468)
+        host.show_page(panel, 440, 508)
         self._hide_popup(other)
 
     # Travel window and hover margin: leaving the settings icon must not slam
@@ -2162,11 +2162,25 @@ class OverlayWindow(QWidget):
             self._level = 0.0
 
         # breathing
-        self._breath += (2 * math.pi / 3.0) * 0.016
+        self._breath += (2 * math.pi / 3.0) * dt
 
         # ring spin: slow idle, faster while speaking/loud
         speed = 8.0 + (70.0 * self._level if self._speaking else 10.0 * self._level)
-        self._spin = (self._spin + speed * 0.016) % 360.0
+        self._spin = (self._spin + speed * dt) % 360.0
+
+        # Adaptive frame pacing to keep idle/gaming CPU low
+        active_anim = (
+            self._speaking
+            or self._thinking
+            or self._animating
+            or self._pulse_active
+            or self._state != "minimized"
+            or self._level > 0.03
+            or self._level_target > 0.03
+        )
+        want_ms = 16 if active_anim else 80
+        if self._tick.interval() != want_ms:
+            self._tick.setInterval(want_ms)
 
         # viseme schedule
         if self._vis_frames:

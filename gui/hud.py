@@ -297,6 +297,12 @@ class HudCanvas(QWidget):
         return pm
 
     def _step(self):
+        if not self.isVisible():
+            if self._tmr.interval() != 500:
+                self._tmr.setInterval(500)
+            return
+        if self._tmr.interval() != 16:
+            self._tmr.setInterval(16)
         self._tick += 1
         now = time.time()
 

@@ -60,11 +60,18 @@ if exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" (
 
 :OLLAMA_DONE
 echo.
+echo Installing Slighty to your Windows Programs folder and creating Desktop shortcut...
+%LAUNCH% -m core.install_app --install
+if exist "%LOCALAPPDATA%\Programs\Slighty\main.py" (
+  cd /d "%LOCALAPPDATA%\Programs\Slighty"
+)
+
+echo.
 echo Starting Slighty without a console window...
 start "Slighty" %PYW% main.py
 echo.
-echo Done. The floating reactor core should be on screen.
-echo On first launch, pick a Gemini key or "NO KEY - USE A LOCAL MODEL".
+echo Done. The floating Slighty core and Desktop shortcut are ready.
+echo On first launch, choose Red (Gemini API), Blue (Local AI), or Black (OpenCode) — or import memory from an older version.
 timeout /t 6 >nul
 exit /b 0
 
