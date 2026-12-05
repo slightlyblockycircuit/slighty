@@ -1,4 +1,4 @@
-"""Slighty V0.1.8 — Palette, typography and theme utilities."""
+"""Slighty V0.1.9 — Palette, typography and theme utilities."""
 from __future__ import annotations
 
 import json
@@ -80,8 +80,8 @@ def _read_full_config() -> dict:
 
 # Single source of truth for the release name — the window title, the header
 # badge and the readme must never disagree again.
-APP_VERSION  = "SLIGHTY V0.1.8"
-APP_PROTOCOL = "V0.1.8"
+APP_VERSION  = "SLIGHTY V0.1.9"
+APP_PROTOCOL = "V0.1.9"
 
 _DEFAULT_W, _DEFAULT_H = 980, 700
 _MIN_W,     _MIN_H     = 820, 580

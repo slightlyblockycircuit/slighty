@@ -1,8 +1,11 @@
-# Slighty V0.1.8
+# Slighty V0.1.9
 
-An independent, always-listening floating reactor-core AI orchestrator with a **parallel sub-agent swarm**, **3-mode engine setup** (**Gemini API**, **Local Ollama**, or **OpenCode**), **speaker verification (Voice Lock)**, and **personal-data-preserving GitHub auto-updates**.
+An independent, always-listening floating reactor-core AI orchestrator with a **parallel sub-agent swarm**, **3-mode engine setup & Engine & Providers selector** (**Gemini Live**, **Local AI / Ollama**, or **OpenCode**), **speaker verification (Voice Lock)**, and **personal-data-preserving GitHub auto-updates**.
 
-## What's New in V0.1.8
+## What's New in V0.1.9
+
+- **OpenCode First-Class Card in Engine & Providers (`gui/providers_panel.py`, `providers/llm_opencode.py`)**
+  - Switch cleanly between **Gemini Live**, **My Own Setup (Local Ollama/STT/TTS)**, and **OpenCode** directly inside **Engine & Providers** as well as first-launch Setup, with automatic OpenCode CLI detection & model dropdown population.
 
 - **Floating Reactor Core Experience & 3-Mode Setup**
   - Runs strictly as the sleek floating reactor core and compact glass popups (no full-screen HUD window).
@@ -20,7 +23,7 @@ An independent, always-listening floating reactor-core AI orchestrator with a **
   - Train Slighty locally on 2–4 short voice samples (MFCC + delta + pitch + spectral shape voiceprint stored in `config/voice_profile.npz`).
   - When enabled, Slighty verifies the speaker locally before forwarding audio in both Gemini Live and Local Pipeline modes, ignoring other voices and room chatter. Includes live **Test My Voice** scoring and `Relaxed` / `Balanced` / `Strict` thresholds.
 - **Custom Slighty Core & UI Architecture**
-  - Clean modular Slighty V0.1.8 components (`core/orchestrator.py`, `core/self_commands.py`, `core/audio_visemes.py`, `core/swarm/`, `core/voice_auth.py`, `core/updater.py`, `providers/llm_opencode.py`).
+  - Clean modular Slighty V0.1.9 components (`core/orchestrator.py`, `core/self_commands.py`, `core/audio_visemes.py`, `core/swarm/`, `core/voice_auth.py`, `core/updater.py`, `providers/llm_opencode.py`).
 
 ## Quick Start
 

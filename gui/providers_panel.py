@@ -275,20 +275,22 @@ class ProvidersOverlay(_HudOverlay):
         # decision on the panel that changes everything below it, and both
         # answers deserve to be readable at the same time.
         self._mode = get_provider_mode()
-        cards = QHBoxLayout(); cards.setSpacing(10)
+        cards = QHBoxLayout(); cards.setSpacing(8)
         self._card_gemini = self._mode_card(
             "☁  GEMINI LIVE",
-            "One connection carries your voice, its voice, the transcript and "
-            "the tools together. The fastest option — about half a second to "
-            "the first word.",
+            "Fastest live voice + parallel Gemini sub-agents.",
             "gemini")
         self._card_local = self._mode_card(
             "🖥  MY OWN SETUP",
-            "Your choice of hearing, thinking and speaking. Can run entirely on "
-            "this computer, with nothing leaving it. Slower: 1.5 to 4 seconds.",
+            "Custom STT / Local AI (Ollama) / TTS pipeline & swarm.",
             "pipeline")
-        cards.addWidget(self._card_gemini)
-        cards.addWidget(self._card_local)
+        self._card_opencode = self._mode_card(
+            "⚡  OPENCODE",
+            "Connect listener & parallel sub-agent swarm to OpenCode.",
+            "opencode")
+        cards.addWidget(self._card_gemini, 1)
+        cards.addWidget(self._card_local, 1)
+        cards.addWidget(self._card_opencode, 1)
         outer.addLayout(cards)
 
         # ── Body ────────────────────────────────────────────────────────────
@@ -379,12 +381,18 @@ class ProvidersOverlay(_HudOverlay):
         return b
 
     def _refresh_cards(self) -> None:
-        for card in (self._card_gemini, self._card_local):
-            on = card.property("modeValue") == self._mode
+        llm_id = self._pipe.get("llm", "")
+        is_oc = (self._mode == "pipeline" and llm_id == "opencode")
+        states = (
+            (self._card_gemini,   self._mode == "gemini"),
+            (self._card_local,    self._mode == "pipeline" and not is_oc),
+            (self._card_opencode, is_oc),
+        )
+        for card, on in states:
             card.setChecked(on)
             card.setStyleSheet(f"""
                 QPushButton {{
-                    text-align: left; padding: 10px 12px;
+                    text-align: left; padding: 10px 10px;
                     background: {C.PRI_GHO if on else 'transparent'};
                     color: {C.TEXT if on else C.TEXT_DIM};
                     border: 1px solid {C.PRI_DIM if on else C.BORDER};
@@ -422,7 +430,7 @@ class ProvidersOverlay(_HudOverlay):
             values = self._values(pid) or dict(self._get_cfg(pid))
         except Exception:
             values = dict(self._get_cfg(pid))
-        if not values.get("base_url") and not values.get("api_key"):
+        if pid != "opencode" and not values.get("base_url") and not values.get("api_key"):
             return
         self._fetching.add(pid)
 
@@ -503,11 +511,40 @@ class ProvidersOverlay(_HudOverlay):
                        f"found on this server — pick one above.", C.TEXT_DIM)
 
     def _set_mode(self, value: str) -> None:
+        self._remember_edits()
+        if value == "opencode":
+            self._mode = "pipeline"
+            self._pipe["llm"] = "opencode"
+            if not self._pipe.get("stt"):
+                self._pipe["stt"] = "whisper@local"
+            if not self._pipe.get("tts"):
+                self._pipe["tts"] = "system_tts@system"
+            self._sidecar = "opencode"
+            self._coding = "opencode"
+            self._sidecar_first = True
+            try:
+                from memory.config_manager import save_provider_config
+                from providers.llm_opencode import detect_opencode_cli
+                oc_cfg = dict(self._get_cfg("opencode"))
+                if not oc_cfg.get("command") and not oc_cfg.get("server_url"):
+                    cmd, ok = detect_opencode_cli()
+                    if ok and cmd:
+                        oc_cfg["command"] = cmd
+                if oc_cfg:
+                    save_provider_config("opencode", oc_cfg)
+            except Exception:
+                pass
+            self._refresh_cards()
+            QTimer.singleShot(0, self._rebuild_body)
+            QTimer.singleShot(30, lambda: self._fetch_models("opencode"))
+            return
+        if value == "pipeline" and self._pipe.get("llm") == "opencode":
+            self._pipe["llm"] = ""
         if value == self._mode:
             self._refresh_cards()
+            QTimer.singleShot(0, self._rebuild_body)
             return
         self._mode = value
-        self._remember_edits()
         self._refresh_cards()
         QTimer.singleShot(0, self._rebuild_body)
 

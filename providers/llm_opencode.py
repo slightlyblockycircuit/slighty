@@ -397,6 +397,9 @@ class OpenCodeLLM:
         if calls:
             yield {"tool_calls": calls}
 
+    def models(self, timeout: float = 10.0) -> list[str]:
+        return list_opencode_models(self.command, timeout=timeout)
+
     def probe(self, check_vision: bool = False) -> tuple[bool, str]:
         try:
             text, _ = self.complete(
@@ -447,15 +450,34 @@ PROVIDER = {
         Field(
             "model",
             "Model override (optional)",
-            kind="text",
+            kind="choice",
+            choices=(
+                "opencode/flint-40b-free",
+                "opencode/deepseek-v4.1-flash-free",
+                "groq/openai/gpt-oss-20b",
+                "google/gemini-3.5-flash-lite",
+                "opencode/big-pickle",
+            ),
             default="",
             required=False,
-            hint="Optional provider/model (e.g. opencode/big-pickle); blank uses OpenCode default",
+            hint="Auto-fetched from OpenCode; blank uses OpenCode default / fallback",
         ),
     ),
     "caps": {"tools": True, "tool_format": "openai"},
     "factory": _make,
 }
+
+
+def choices_for(field_key: str) -> tuple:
+    if field_key == "model":
+        return (
+            "opencode/flint-40b-free",
+            "opencode/deepseek-v4.1-flash-free",
+            "groq/openai/gpt-oss-20b",
+            "google/gemini-3.5-flash-lite",
+            "opencode/big-pickle",
+        )
+    return ()
 
 
 def available() -> bool:

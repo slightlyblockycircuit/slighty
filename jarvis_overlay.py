@@ -40,7 +40,7 @@ def _single_instance_already_running() -> bool:
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("SLIGHTY")
-    app.setApplicationDisplayName("SLIGHTY V0.1.8")
+    app.setApplicationDisplayName("SLIGHTY V0.1.9")
     app.setQuitOnLastWindowClosed(False)
 
     if _single_instance_already_running():
@@ -81,7 +81,7 @@ def main() -> int:
     tray = None
     if QSystemTrayIcon.isSystemTrayAvailable():
         tray = QSystemTrayIcon(win.make_icon(), app)
-        tray.setToolTip("SLIGHTY V0.1.8 — AI Orchestrator")
+        tray.setToolTip("SLIGHTY V0.1.9 — AI Orchestrator")
         menu = QMenu()
         menu.addAction("Show SLIGHTY", lambda: (win.show(), win.raise_(), win.activateWindow()))
         menu.addAction("Settings…", lambda: win._button("gear"))
