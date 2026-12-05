@@ -46,15 +46,19 @@ from gui.widgets import HoloPanel
 # ─────────────────────────────────────────────────────────────────────────────
 class SetupOverlay(QWidget):
     done = pyqtSignal(str, str)
+    done_cfg = pyqtSignal(dict)
+    _ollama_sig = pyqtSignal(list, str)
+    _OW, _OH = 480, 520
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setFixedSize(self._OW, self._OH)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
             SetupOverlay {{
-                background: rgba(0, 6, 10, 245);
+                background: rgba(2, 8, 14, 246);
                 border: 1px solid {C.BORDER_B};
-                border-radius: 6px;
+                border-radius: 12px;
             }}
         """)
 
@@ -62,104 +66,291 @@ class SetupOverlay(QWidget):
             _OS.lower(), "linux"
         )
         self._sel_os = detected
+        self._sel_mode = "gemini"
+        self._ollama_sig.connect(self._on_ollama_models, Qt.ConnectionType.QueuedConnection)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(30, 22, 30, 22)
+        layout.setContentsMargins(24, 18, 24, 18)
         layout.setSpacing(8)
 
         def _lbl(txt, font_size=9, bold=False, color=C.PRI,
                  align=Qt.AlignmentFlag.AlignCenter):
             w = QLabel(txt)
             w.setAlignment(align)
+            w.setWordWrap(True)
             w.setFont(hud_font(font_size,
-                            QFont.Weight.Bold if bold else QFont.Weight.Normal))
+                               QFont.Weight.Bold if bold else QFont.Weight.Normal))
             w.setStyleSheet(f"color: {color}; background: transparent;")
             return w
 
-        layout.addWidget(_lbl("◈  INITIALISATION REQUIRED", 13, True))
-        layout.addWidget(_lbl("Configure J.A.R.V.I.S. before first boot.", 9, color=C.PRI_DIM))
-        layout.addSpacing(6)
+        layout.addWidget(_lbl("◈  SLIGHTY SETUP", 13, True))
+        layout.addWidget(_lbl("Choose your AI core for listening & parallel sub-agents.", 9, color=C.PRI_DIM))
 
-        sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setStyleSheet(f"color: {C.BORDER};"); layout.addWidget(sep)
-        layout.addSpacing(4)
+        # ── 3 Colored Core Mode Cards: RED (Gemini) · BLUE (Local) · BLACK (OpenCode) ──
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(8)
+        self._mode_btns: dict[str, QPushButton] = {}
+        modes = [
+            ("gemini",   "●  GEMINI API\n(Red · Cloud Key)"),
+            ("local",    "●  LOCAL AI\n(Blue · Ollama)"),
+            ("opencode", "●  OPENCODE\n(Black · Connect)"),
+        ]
+        for mkey, mlabel in modes:
+            b = QPushButton(mlabel)
+            b.setFixedHeight(58)
+            b.setFont(hud_font(8, QFont.Weight.Bold))
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, mk=mkey: self._select_mode(mk))
+            mode_row.addWidget(b, stretch=1)
+            self._mode_btns[mkey] = b
+        layout.addLayout(mode_row)
 
-        layout.addWidget(_lbl("GEMINI API KEY", 8, color=C.TEXT_DIM,
-                               align=Qt.AlignmentFlag.AlignLeft))
+        self._stack = QStackedWidget()
+        self._stack.setStyleSheet("background: transparent;")
+
+        # Page 0: RED — Gemini API Key
+        p_gem = QWidget()
+        g_lay = QVBoxLayout(p_gem)
+        g_lay.setContentsMargins(4, 6, 4, 4)
+        g_lay.setSpacing(6)
+        g_lay.addWidget(_lbl("GEMINI API KEY", 8, True, "#ff8fa3", Qt.AlignmentFlag.AlignLeft))
         self._key_input = QLineEdit()
         self._key_input.setEchoMode(QLineEdit.EchoMode.Password)
         self._key_input.setPlaceholderText("AIza…")
         self._key_input.setFont(hud_font(10))
-        self._key_input.setFixedHeight(32)
-        self._key_input.setStyleSheet(f"""
-            QLineEdit {{
-                background: #000d12; color: {C.TEXT};
-                border: 1px solid {C.BORDER}; border-radius: 3px; padding: 4px 8px;
-            }}
-            QLineEdit:focus {{ border: 1px solid {C.PRI}; }}
+        self._key_input.setFixedHeight(34)
+        self._key_input.setStyleSheet("""
+            QLineEdit {
+                background: #140409; color: #ffd6de;
+                border: 1px solid #9e1b32; border-radius: 4px; padding: 4px 10px;
+            }
+            QLineEdit:focus { border: 1px solid #ff4d6d; }
         """)
-        layout.addWidget(self._key_input)
-        layout.addSpacing(12)
+        g_lay.addWidget(self._key_input)
+        g_lay.addWidget(_lbl(
+            "Always-listening Gemini Live voice + parallel Gemini sub-agent swarm.",
+            8, color="#d98a9a", align=Qt.AlignmentFlag.AlignLeft,
+        ))
+        g_lay.addStretch(1)
+        self._stack.addWidget(p_gem)
+
+        # Page 1: BLUE — Local AI (Ollama)
+        p_loc = QWidget()
+        l_lay = QVBoxLayout(p_loc)
+        l_lay.setContentsMargins(4, 6, 4, 4)
+        l_lay.setSpacing(6)
+        l_lay.addWidget(_lbl("OLLAMA ADDRESS", 8, True, "#7ec8ff", Qt.AlignmentFlag.AlignLeft))
+        self._ollama_url = QLineEdit("http://127.0.0.1:11434/v1")
+        self._ollama_url.setFont(hud_font(9))
+        self._ollama_url.setFixedHeight(30)
+        self._ollama_url.setStyleSheet("""
+            QLineEdit {
+                background: #04101e; color: #d6eeff;
+                border: 1px solid #165ea8; border-radius: 4px; padding: 4px 10px;
+            }
+            QLineEdit:focus { border: 1px solid #38a0ff; }
+        """)
+        l_lay.addWidget(self._ollama_url)
+
+        l_lay.addWidget(_lbl("OLLAMA MODEL", 8, True, "#7ec8ff", Qt.AlignmentFlag.AlignLeft))
+        mod_row = QHBoxLayout()
+        mod_row.setSpacing(6)
+        self._ollama_model = QComboBox()
+        self._ollama_model.setEditable(True)
+        self._ollama_model.addItems(["qwen3:1.7b", "qwen2.5:3b", "llama3.2:3b", "qwen2.5-coder:7b"])
+        self._ollama_model.setFixedHeight(30)
+        self._ollama_model.setFont(hud_font(9))
+        self._ollama_model.setStyleSheet("""
+            QComboBox {
+                background: #04101e; color: #d6eeff;
+                border: 1px solid #165ea8; border-radius: 4px; padding: 3px 8px;
+            }
+            QComboBox QAbstractItemView {
+                background: #04101e; color: #d6eeff; selection-background-color: #0066cc;
+            }
+        """)
+        mod_row.addWidget(self._ollama_model, stretch=1)
+        ref_btn = QPushButton("↻")
+        ref_btn.setFixedSize(34, 30)
+        ref_btn.setToolTip("Detect installed Ollama models")
+        ref_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        ref_btn.setStyleSheet("""
+            QPushButton { background: #07223d; color: #7ec8ff; border: 1px solid #1e90ff; border-radius: 4px; }
+            QPushButton:hover { background: #0b335c; color: #ffffff; }
+        """)
+        ref_btn.clicked.connect(self._refresh_ollama)
+        mod_row.addWidget(ref_btn)
+        l_lay.addLayout(mod_row)
+        self._ollama_status = _lbl(
+            "Listener (Whisper + Ollama + Piper) & parallel Ollama sub-agents.",
+            8, color="#7fb8e6", align=Qt.AlignmentFlag.AlignLeft,
+        )
+        l_lay.addWidget(self._ollama_status)
+        l_lay.addStretch(1)
+        self._stack.addWidget(p_loc)
+
+        # Page 2: BLACK — OpenCode Connect
+        p_oc = QWidget()
+        o_lay = QVBoxLayout(p_oc)
+        o_lay.setContentsMargins(4, 6, 4, 4)
+        o_lay.setSpacing(6)
+        o_lay.addWidget(_lbl("OPENCODE CLI PATH OR SERVER URL", 8, True, "#e6edf3", Qt.AlignmentFlag.AlignLeft))
+        oc_row = QHBoxLayout()
+        oc_row.setSpacing(6)
+        self._oc_target = QLineEdit()
+        self._oc_target.setPlaceholderText("Auto-detect CLI, or http://127.0.0.1:4096")
+        self._oc_target.setFont(hud_font(9))
+        self._oc_target.setFixedHeight(30)
+        self._oc_target.setStyleSheet("""
+            QLineEdit {
+                background: #06070a; color: #f0f6fc;
+                border: 1px solid #484f58; border-radius: 4px; padding: 4px 10px;
+            }
+            QLineEdit:focus { border: 1px solid #ffffff; }
+        """)
+        oc_row.addWidget(self._oc_target, stretch=1)
+        brw_btn = QPushButton("BROWSE")
+        brw_btn.setFixedHeight(30)
+        brw_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        brw_btn.setFont(hud_font(8, QFont.Weight.Bold))
+        brw_btn.setStyleSheet("""
+            QPushButton { background: #101318; color: #e6edf3; border: 1px solid #6e7681; border-radius: 4px; padding: 0 8px; }
+            QPushButton:hover { border: 1px solid #ffffff; color: #ffffff; }
+        """)
+        brw_btn.clicked.connect(self._browse_opencode)
+        oc_row.addWidget(brw_btn)
+        o_lay.addLayout(oc_row)
+
+        o_lay.addWidget(_lbl("MODEL OVERRIDE (OPTIONAL)", 8, True, "#b1bac4", Qt.AlignmentFlag.AlignLeft))
+        self._oc_model = QLineEdit()
+        self._oc_model.setPlaceholderText("Leave blank for OpenCode default (e.g. opencode/big-pickle)")
+        self._oc_model.setFont(hud_font(9))
+        self._oc_model.setFixedHeight(30)
+        self._oc_model.setStyleSheet(self._oc_target.styleSheet())
+        o_lay.addWidget(self._oc_model)
+
+        self._oc_status = _lbl(
+            "Both always-listening orchestrator and parallel sub-agent swarm connect to OpenCode.",
+            8, color="#adbac7", align=Qt.AlignmentFlag.AlignLeft,
+        )
+        o_lay.addWidget(self._oc_status)
+        o_lay.addStretch(1)
+        self._stack.addWidget(p_oc)
+
+        layout.addWidget(self._stack, stretch=1)
 
         sep2 = QFrame(); sep2.setFrameShape(QFrame.Shape.HLine)
         sep2.setStyleSheet(f"color: {C.BORDER};"); layout.addWidget(sep2)
-        layout.addSpacing(4)
 
         layout.addWidget(_lbl("OPERATING SYSTEM", 8, color=C.TEXT_DIM,
                                align=Qt.AlignmentFlag.AlignLeft))
-        det_name = {"windows": "Windows", "mac": "macOS", "linux": "Linux"}[detected]
-        layout.addWidget(_lbl(f"Auto-detected: {det_name}", 8, color=C.ACC2,
-                               align=Qt.AlignmentFlag.AlignLeft))
-
         os_row = QHBoxLayout(); os_row.setSpacing(6)
         self._os_btns: dict[str, QPushButton] = {}
-        for key, label in [("windows","⊞  Windows"),("mac","  macOS"),("linux","🐧  Linux")]:
+        for key, label in [("windows", "⊞  Windows"), ("mac", "  macOS"), ("linux", "🐧  Linux")]:
             btn = QPushButton(label)
             btn.setFont(hud_font(9, QFont.Weight.Bold))
-            btn.setFixedHeight(32)
+            btn.setFixedHeight(30)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda _, k=key: self._sel(k))
             os_row.addWidget(btn)
             self._os_btns[key] = btn
         layout.addLayout(os_row)
         self._sel(detected)
-        layout.addSpacing(12)
 
-        init_btn = QPushButton("▸  INITIALISE SYSTEMS")
-        init_btn.setFont(hud_font(10, QFont.Weight.Bold))
-        init_btn.setFixedHeight(36)
-        init_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        init_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: transparent; color: {C.PRI};
-                border: 1px solid {C.PRI_DIM}; border-radius: 3px;
-            }}
-            QPushButton:hover {{
-                background: {C.PRI_GHO}; border: 1px solid {C.PRI};
-            }}
-        """)
-        init_btn.clicked.connect(self._submit)
-        layout.addWidget(init_btn)
+        self._launch_btn = QPushButton("▸  LAUNCH SLIGHTY")
+        self._launch_btn.setFont(hud_font(10, QFont.Weight.Bold))
+        self._launch_btn.setFixedHeight(38)
+        self._launch_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._launch_btn.clicked.connect(self._submit)
+        layout.addWidget(self._launch_btn)
 
-        # Gemini is not required. Somebody running a model on their own machine,
-        # or out of free quota, has to be able to start without a key.
-        local_btn = QPushButton("NO KEY — USE A LOCAL MODEL")
-        local_btn.setFont(hud_font(9, QFont.Weight.Bold))
-        local_btn.setFixedHeight(30)
-        local_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        local_btn.setStyleSheet(f"""
-            QPushButton {{
-                background: transparent; color: {C.TEXT_DIM};
-                border: 1px solid {C.BORDER}; border-radius: 3px;
-            }}
-            QPushButton:hover {{ color: {C.TEXT}; border: 1px solid {C.BORDER_B}; }}
-        """)
-        local_btn.clicked.connect(lambda: self.done.emit("", self._sel_os))
-        layout.addWidget(local_btn)
+        self._select_mode("gemini")
+
+    def _select_mode(self, mode: str) -> None:
+        self._sel_mode = mode
+        idx = {"gemini": 0, "local": 1, "opencode": 2}.get(mode, 0)
+        self._stack.setCurrentIndex(idx)
+
+        palettes = {
+            "gemini": (
+                "background: rgba(217, 28, 60, 225); color: #ffffff; border: 2px solid #ff859d; border-radius: 6px;",
+                "background: rgba(140, 16, 38, 65); color: #ff8fa3; border: 1px solid rgba(255, 70, 105, 130); border-radius: 6px;",
+            ),
+            "local": (
+                "background: rgba(0, 110, 220, 225); color: #ffffff; border: 2px solid #72c4ff; border-radius: 6px;",
+                "background: rgba(0, 75, 165, 65); color: #7ec8ff; border: 1px solid rgba(45, 155, 255, 130); border-radius: 6px;",
+            ),
+            "opencode": (
+                "background: #020305; color: #ffffff; border: 2px solid #ffffff; border-radius: 6px;",
+                "background: #0a0c10; color: #b8c2cc; border: 1px solid #484f58; border-radius: 6px;",
+            ),
+        }
+        for mk, btn in self._mode_btns.items():
+            active_css, idle_css = palettes[mk]
+            btn.setStyleSheet(f"QPushButton {{ {active_css if mk == mode else idle_css} }}")
+
+        launch_styles = {
+            "gemini": "background: #c91838; color: #ffffff; border: 1px solid #ff758f; border-radius: 5px;",
+            "local": "background: #0066cc; color: #ffffff; border: 1px solid #66b8ff; border-radius: 5px;",
+            "opencode": "background: #050608; color: #ffffff; border: 1px solid #f0f6fc; border-radius: 5px;",
+        }
+        self._launch_btn.setStyleSheet(f"QPushButton {{ {launch_styles[mode]} }}")
+        if mode == "local":
+            QTimer.singleShot(40, self._refresh_ollama)
+        elif mode == "opencode":
+            QTimer.singleShot(40, self._detect_opencode_status)
+
+    def _detect_opencode_status(self) -> None:
+        try:
+            from providers.llm_opencode import detect_opencode_cli
+            cmd, ok = detect_opencode_cli(self._oc_target.text().strip())
+            if ok:
+                self._oc_status.setText(f"OpenCode CLI detected: {cmd}")
+            else:
+                self._oc_status.setText(
+                    "CLI not detected on PATH — enter OpenCode exe path or `opencode serve` URL (e.g. http://127.0.0.1:4096)."
+                )
+        except Exception:
+            pass
+
+    def _browse_opencode(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Locate OpenCode executable")
+        if path:
+            self._oc_target.setText(path)
+            self._detect_opencode_status()
+
+    def _refresh_ollama(self) -> None:
+        base = (self._ollama_url.text().strip() or "http://127.0.0.1:11434/v1").rstrip("/")
+        if base.endswith("/v1"):
+            base = base[:-3]
+        self._ollama_status.setText("Checking Ollama models...")
+
+        def _worker():
+            try:
+                import httpx
+                r = httpx.get(f"{base}/api/tags", timeout=3.0)
+                r.raise_for_status()
+                names = [str(m.get("name") or "") for m in (r.json().get("models") or []) if m.get("name")]
+                self._ollama_sig.emit(names, "" if names else "Connected to Ollama (no pulled models found yet).")
+            except Exception as exc:
+                self._ollama_sig.emit([], f"Ollama not reachable ({type(exc).__name__}); you can still pick a model.")
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_ollama_models(self, names: list, err: str) -> None:
+        if names:
+            cur = self._ollama_model.currentText().strip()
+            self._ollama_model.clear()
+            self._ollama_model.addItems(names)
+            if cur in names:
+                self._ollama_model.setCurrentText(cur)
+            self._ollama_status.setText(f"Ollama ready ({len(names)} local model(s) detected).")
+        elif err:
+            self._ollama_status.setText(err)
 
     def _sel(self, key: str):
         self._sel_os = key
-        pal = {"windows":(C.PRI,"#001a22"),"mac":(C.ACC2,"#1a1400"),"linux":(C.GREEN,"#001a0d")}
+        pal = {"windows": (C.PRI, "#001a22"), "mac": (C.ACC2, "#1a1400"), "linux": (C.GREEN, "#001a0d")}
         for k, btn in self._os_btns.items():
             if k == key:
                 fg, bg = pal[k]
@@ -179,14 +370,41 @@ class SetupOverlay(QWidget):
                 """)
 
     def _submit(self):
-        key = self._key_input.text().strip()
-        if not key:
-            self._key_input.setStyleSheet(
-                self._key_input.styleSheet() +
-                f" QLineEdit {{ border: 1px solid {C.RED}; }}"
-            )
-            return
-        self.done.emit(key, self._sel_os)
+        if self._sel_mode == "gemini":
+            key = self._key_input.text().strip()
+            if not key:
+                self._key_input.setStyleSheet("""
+                    QLineEdit {
+                        background: #22050d; color: #ffd6de;
+                        border: 2px solid #ff3b5c; border-radius: 4px; padding: 4px 10px;
+                    }
+                """)
+                return
+            payload = {
+                "mode": "gemini",
+                "os_system": self._sel_os,
+                "gemini_api_key": key,
+            }
+            self.done_cfg.emit(payload)
+            self.done.emit(key, self._sel_os)
+        elif self._sel_mode == "local":
+            payload = {
+                "mode": "local",
+                "os_system": self._sel_os,
+                "ollama_url": self._ollama_url.text().strip() or "http://127.0.0.1:11434/v1",
+                "ollama_model": self._ollama_model.currentText().strip() or "qwen3:1.7b",
+            }
+            self.done_cfg.emit(payload)
+            self.done.emit("", self._sel_os)
+        else:
+            payload = {
+                "mode": "opencode",
+                "os_system": self._sel_os,
+                "opencode_target": self._oc_target.text().strip(),
+                "opencode_model": self._oc_model.text().strip(),
+            }
+            self.done_cfg.emit(payload)
+            self.done.emit("", self._sel_os)
 
 
 class HueWheel(QWidget):
@@ -290,7 +508,7 @@ class CustomizeOverlay(HoloPanel):
     opacity_changed = pyqtSignal(float)      # menu/reactor glass opacity preview
     _OW, _OH = 400, 588
 
-    def __init__(self, assistant_name="JARVIS", user_name="",
+    def __init__(self, assistant_name="SLIGHTY", user_name="",
                  ui_color=DEFAULT_UI_COLOR, voice="", parent=None):
         super().__init__("CUSTOMISE", "IDENTITY", parent=parent, pad=12)
         from memory.config_manager import AVAILABLE_VOICES, DEFAULT_VOICE
@@ -301,14 +519,14 @@ class CustomizeOverlay(HoloPanel):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
 
-        self._initial_name = (assistant_name or "JARVIS").strip() or "JARVIS"
+        self._initial_name = (assistant_name or "SLIGHTY").strip() or "SLIGHTY"
         self._initial_user = (user_name or "").strip()
         self._initial_color = (ui_color or DEFAULT_UI_COLOR).strip().lower()
         self._initial_voice = (voice or DEFAULT_VOICE)
         if self._initial_voice not in AVAILABLE_VOICES:
             self._initial_voice = DEFAULT_VOICE
 
-        # Match the shared JARVIS overlay: dark teal glass, cyan hairlines, and
+        # Match the shared SLIGHTY overlay: dark teal glass, cyan hairlines, and
         # a restrained accent that follows the selected UI colour.
         self.body.setSpacing(10)
         self._fs = (
@@ -335,7 +553,7 @@ class CustomizeOverlay(HoloPanel):
         self.body.addWidget(_gap())
         self.body.addWidget(_lbl("ASSISTANT"))
         self.name_input = QLineEdit(self._initial_name)
-        self.name_input.setPlaceholderText("J.A.R.V.I.S")
+        self.name_input.setPlaceholderText("SLIGHTY")
         self.name_input.setFixedHeight(34)
         self.name_input.setFont(px_font(12, QFont.Weight.DemiBold, spacing=0.4))
         self.name_input.setStyleSheet(self._fs)
@@ -344,7 +562,7 @@ class CustomizeOverlay(HoloPanel):
         self.body.addWidget(_gap())
         self.body.addWidget(_lbl("YOU"))
         self.user_input = QLineEdit(self._initial_user)
-        self.user_input.setPlaceholderText("How JARVIS should address you")
+        self.user_input.setPlaceholderText("How SLIGHTY should address you")
         self.user_input.setFixedHeight(34)
         self.user_input.setFont(px_font(12))
         self.user_input.setStyleSheet(self._fs)
@@ -548,7 +766,7 @@ class CustomizeOverlay(HoloPanel):
 
     def _save(self):
         from memory.config_manager import save_overlay_opacity
-        name = self.name_input.text().strip() or "JARVIS"
+        name = self.name_input.text().strip() or "SLIGHTY"
         user = self.user_input.text().strip()
         self.saved.emit(name, user, self._sel_color or DEFAULT_UI_COLOR, self._sel_voice)
         save_overlay_opacity(self._sel_opacity)
@@ -561,7 +779,7 @@ class CustomizeOverlay(HoloPanel):
 
     def has_unsaved_changes(self) -> bool:
         from memory.config_manager import AVAILABLE_VOICES, DEFAULT_VOICE
-        name = self.name_input.text().strip() or "JARVIS"
+        name = self.name_input.text().strip() or "SLIGHTY"
         user = self.user_input.text().strip()
         voice = self._sel_voice if self._sel_voice in AVAILABLE_VOICES else DEFAULT_VOICE
         colour = (self._sel_color or DEFAULT_UI_COLOR).strip().lower()

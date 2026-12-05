@@ -126,7 +126,7 @@ class MainWindow(QMainWindow):
 
         # Load customization from config
         _cfg = _read_full_config()
-        self._assistant_name: str = (_cfg.get("assistant_name") or "JARVIS").strip()
+        self._assistant_name: str = (_cfg.get("assistant_name") or "SLIGHTY").strip()
         _display = self._assistant_name.upper()
 
         # Apply the saved UI colour BEFORE panels/stylesheets are built
@@ -433,8 +433,6 @@ class MainWindow(QMainWindow):
 
         self._overlay: SetupOverlay | None = None
         self._ready = self._check_config()
-        if not self._ready:
-            self._show_setup()
 
         sc_mute = QShortcut(QKeySequence("F4"), self)
         sc_mute.activated.connect(self._toggle_mute)
@@ -2687,7 +2685,7 @@ class MainWindow(QMainWindow):
         host = getattr(self, "_overlay_utility_host", None)
         cw = host or self.centralWidget()
         ov = CustomizeOverlay(
-            cfg.get("assistant_name", "JARVIS") or "JARVIS",
+            cfg.get("assistant_name", "SLIGHTY") or "SLIGHTY",
             cfg.get("user_name", ""),
             cfg.get("ui_color", "") or DEFAULT_UI_COLOR,
             cfg.get("voice_name", ""),
@@ -2733,15 +2731,14 @@ class MainWindow(QMainWindow):
     def _apply_name_update(self, name: str, user_name: str, ui_color: str = "",
                            voice: str = ""):
         """Update all name/theme-dependent UI elements and persist to config."""
+        self._assistant_name = name.strip() or "SLIGHTY"
+        display = self._assistant_name.upper()
         overlay = getattr(self, "_overlay_instance", None)
         if overlay is not None:
             try:
                 overlay.set_identity(display)
             except Exception:
                 pass
-
-        self._assistant_name = name.strip() or "JARVIS"
-        display = self._assistant_name.upper()
         self.setWindowTitle(f"{display} — {APP_VERSION}")
         self._title_lbl.setText(display)
         self._title_lbl.setToolTip(self._subtitle(display))
@@ -3124,41 +3121,137 @@ class MainWindow(QMainWindow):
                     or str(providers.get("mode") or "").lower() == "pipeline")
 
     def _show_setup(self):
-        ov = SetupOverlay(self.centralWidget())
-        cw = self.centralWidget()
-        ow, oh = 460, 440
-        ov.setGeometry(
-            (cw.width()  - ow) // 2,
-            (cw.height() - oh) // 2,
-            ow, oh,
-        )
-        ov.done.connect(self._on_setup_done)
-        ov.show()
+        old = getattr(self, "_overlay", None)
+        if old is not None:
+            try:
+                old.hide()
+                old.deleteLater()
+            except Exception:
+                pass
+        host = getattr(self, "_overlay_utility_host", None)
+        ov = SetupOverlay(parent=host or self.centralWidget())
+        ov.done_cfg.connect(self._on_setup_done_cfg)
+        if host is not None and hasattr(host, "show_page"):
+            ov.setParent(host)
+            host.show_page(ov, SetupOverlay._OW, SetupOverlay._OH)
+        else:
+            ov.setWindowFlags(
+                Qt.WindowType.FramelessWindowHint
+                | Qt.WindowType.WindowStaysOnTopHint
+                | Qt.WindowType.Tool
+            )
+            scr = QApplication.primaryScreen().availableGeometry()
+            ow, oh = SetupOverlay._OW, SetupOverlay._OH
+            ov.setGeometry(
+                scr.center().x() - ow // 2,
+                scr.center().y() - oh // 2,
+                ow, oh,
+            )
+            ov.show()
+            ov.raise_()
         self._overlay = ov
 
-    def _on_setup_done(self, key: str, os_name: str):
-        # Merged into the settings, never written over them. This used to replace
-        # the whole file with these two keys, so re-entering a key after an
-        # "API key invalid" error erased every other setting — the wake word, the
-        # local engine, plugin credentials, the assistant's name.
-        from memory.config_manager import update_config
-        fields = {"os_system": os_name, "local_only": not key}
-        if key:
-            fields["gemini_api_key"] = key
-        update_config(**fields)
+    def _default_pipeline_audio(self) -> tuple[str, str, dict]:
+        """Select ready-to-run STT + TTS slots + default creds for pipeline modes."""
+        from memory.config_manager import get_provider_config
+        creds: dict[str, dict] = {}
+        stt_id = "whisper@local"
+        if not get_provider_config(stt_id):
+            creds[stt_id] = {"backend": "local", "model": "base", "device": "cpu"}
+        tts_id = "system_tts@system"
+        try:
+            from providers import tts_piper
+            if tts_piper.available() and hasattr(tts_piper, "installed"):
+                voices = tts_piper.installed()
+                if voices:
+                    tts_id = "piper@piper"
+                    if not get_provider_config(tts_id):
+                        creds[tts_id] = {"voice": voices[0]}
+        except Exception:
+            pass
+        return stt_id, tts_id, creds
+
+    def _on_setup_done_cfg(self, cfg: dict):
+        from memory.config_manager import save_providers, update_config
+
+        was_ready = bool(self._ready)
+        mode = str(cfg.get("mode") or "gemini").lower()
+        os_name = str(cfg.get("os_system") or "windows").lower()
+
+        if mode == "gemini":
+            key = str(cfg.get("gemini_api_key") or "").strip()
+            update_config(os_system=os_name, local_only=False, gemini_api_key=key)
+            save_providers(mode="gemini", sidecar="", sidecar_first=False)
+            summary = "Gemini API"
+        elif mode == "local":
+            url = str(cfg.get("ollama_url") or "http://127.0.0.1:11434/v1").strip()
+            model = str(cfg.get("ollama_model") or "qwen3:1.7b").strip()
+            stt_id, tts_id, creds = self._default_pipeline_audio()
+            creds["openai_compat@ollama"] = {
+                "base_url": url,
+                "model": model,
+                "tools": True,
+            }
+            update_config(os_system=os_name, local_only=True)
+            save_providers(
+                mode="pipeline",
+                pipeline={"llm": "openai_compat@ollama", "stt": stt_id, "tts": tts_id},
+                creds=creds,
+                sidecar="openai_compat@ollama",
+                sidecar_first=True,
+            )
+            summary = f"Local AI ({model})"
+        else:
+            target = str(cfg.get("opencode_target") or "").strip()
+            oc_model = str(cfg.get("opencode_model") or "").strip()
+            is_url = target.lower().startswith(("http://", "https://"))
+            stt_id, tts_id, creds = self._default_pipeline_audio()
+            creds["opencode"] = {
+                "connection": "auto",
+                "command": "" if is_url else target,
+                "server_url": target if is_url else "",
+                "model": oc_model,
+            }
+            update_config(os_system=os_name, local_only=True)
+            save_providers(
+                mode="pipeline",
+                pipeline={"llm": "opencode", "stt": stt_id, "tts": tts_id},
+                creds=creds,
+                sidecar="opencode",
+                sidecar_first=True,
+                coding="opencode",
+            )
+            summary = f"OpenCode ({target or 'auto CLI'})"
+
         try:
             from core import gemini as _gemini
             _gemini.api_key(refresh=True)
         except Exception:
             pass
-        if not key:
-            QTimer.singleShot(400, self._open_providers)
-        self._ready = True
         if self._overlay:
             self._overlay.hide()
             self._overlay = None
+        host = getattr(self, "_overlay_utility_host", None)
+        if host is not None:
+            host.hide()
+        self._ready = True
         self._apply_state("LISTENING")
-        self._assistant_name = _read_full_config().get("assistant_name", "JARVIS") or "JARVIS"
-        self._log.append_log(f"SYS: Initialised. OS={os_name.upper()}. {self._assistant_name} online.")
+        self._assistant_name = _read_full_config().get("assistant_name", "SLIGHTY") or "SLIGHTY"
+        overlay = getattr(self, "_overlay_instance", None)
+        if overlay is not None:
+            try:
+                overlay.set_identity(self._assistant_name)
+            except Exception:
+                pass
+        if was_ready and self.on_audio_device_change:
+            self.on_audio_device_change()
+        self._log.append_log(f"SYS: Initialised [{summary}]. OS={os_name.upper()}. {self._assistant_name} online.")
+
+    def _on_setup_done(self, key: str, os_name: str):
+        self._on_setup_done_cfg({
+            "mode": "gemini" if key else "local",
+            "os_system": os_name,
+            "gemini_api_key": key,
+        })
 
 

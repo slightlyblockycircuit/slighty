@@ -182,15 +182,15 @@ def pythonw_path() -> str:
 
 
 def create_windows_shortcut() -> tuple[bool, str]:
-    """Make (or refresh) the JARVIS shortcut on the Desktop and Start Menu."""
+    """Make (or refresh) the SLIGHTY shortcut on the Desktop and Start Menu."""
     if os.name != "nt":
         return False, "Windows only."
     root = BASE_DIR
-    launcher = root / "jarvis_overlay.py"
-    desktop = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop" / "JARVIS.lnk"
+    launcher = root / "main.py"
+    desktop = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop" / "SLIGHTY.lnk"
     start = (
         Path(os.environ.get("APPDATA", str(Path.home())))
-        / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "JARVIS.lnk"
+        / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "SLIGHTY.lnk"
     )
     script = f"""$ErrorActionPreference = 'Stop'
 $shell = New-Object -ComObject WScript.Shell
@@ -200,7 +200,7 @@ foreach ($path in @('{desktop}', '{start}')) {{
     $s.Arguments = '"{launcher}"'
     $s.WorkingDirectory = '{root}'
     $s.WindowStyle = 1
-    $s.Description = 'JARVIS desktop overlay'
+    $s.Description = 'SLIGHTY desktop assistant'
     $s.Save()
 }}
 """
@@ -230,7 +230,7 @@ class UtilityShell(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("JARVIS")
+        self.setWindowTitle("SLIGHTY")
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
@@ -291,11 +291,15 @@ class UtilityShell(QWidget):
         self.setFixedSize(width, height)
         self.stack.setCurrentWidget(page)
         if not self.isVisible():
-            # First appearance with no anchor chosen yet: put the shell on the
-            # screen the cursor is on, away from the edges.
             scr = QApplication.primaryScreen().availableGeometry()
-            self.move(max(scr.left() + 8, min(self.x(), scr.right() - width - 8)),
-                      max(scr.top() + 8, min(self.y(), scr.bottom() - height - 8)))
+            if self.x() <= scr.left() and self.y() <= scr.top():
+                self.move(
+                    scr.center().x() - width // 2,
+                    scr.center().y() - height // 2,
+                )
+            else:
+                self.move(max(scr.left() + 8, min(self.x(), scr.right() - width - 8)),
+                          max(scr.top() + 8, min(self.y(), scr.bottom() - height - 8)))
         self._keep_on_screen(before)
         page.show()
         self.show()
@@ -357,11 +361,11 @@ class CoreButton(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip({
             "mic": "Mute / unmute microphone",
-            "stop": "Interrupt JARVIS",
+            "stop": "Interrupt SLIGHTY",
             "sliders": "Controls — the everyday switches",
             "gear": "Setup — things you set once",
             "close": "Collapse / hide to the tray",
-            "power": "Quit JARVIS",
+            "power": "Quit SLIGHTY",
         }.get(kind, ""))
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
 
@@ -494,7 +498,7 @@ class OverlayWindow(QWidget):
     def __init__(self, parent: QWidget | None = None, engine=None) -> None:
         super().__init__(parent)
 
-        self.setWindowTitle("JARVIS")  # updated from configured identity below
+        self.setWindowTitle("SLIGHTY")  # updated from configured identity below
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
@@ -527,7 +531,7 @@ class OverlayWindow(QWidget):
         # The hover-leave timers read this before any drawer has ever been
         # shown; without a default they raise on the first mouse-out.
         self._drawer_host_hover = False
-        self._assistant_label = "JARVIS"
+        self._assistant_label = "SLIGHTY"
         self._last_tick = time.monotonic()
         self._reactor3d = Reactor3D() if Reactor3D is not None else None
         self._diameter = float(MINIMIZED_DIAMETER)
@@ -684,7 +688,7 @@ class OverlayWindow(QWidget):
         self._update_toast.hide()
 
         self._input = QLineEdit(self)
-        self._input.setPlaceholderText("Ask JARVIS…")  # updated from configured identity
+        self._input.setPlaceholderText("Ask SLIGHTY…")  # updated from configured identity
         self._input.setStyleSheet(
             """
             QLineEdit {
@@ -851,7 +855,7 @@ class OverlayWindow(QWidget):
 
     def set_identity(self, name: str) -> None:
         """Rename the assistant everywhere the overlay exposes it."""
-        display = str(name or "").strip().upper() or "JARVIS"
+        display = str(name or "").strip().upper() or "SLIGHTY"
         self._assistant_label = display
         self.setWindowTitle(display)
         self._input.setPlaceholderText(f"Ask {display}…")

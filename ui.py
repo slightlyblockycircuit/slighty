@@ -113,11 +113,12 @@ class SlightyUI:
         except Exception:
             pass
 
-        if self._win._ready:
-            self._win.hide()
-        else:
-            self._win.show()
+        # Never show the legacy MainWindow HUD; Slighty lives solely as the
+        # floating reactor core and compact floating popups.
+        self._win.hide()
         self._overlay.show()
+        if not self._win._ready:
+            QTimer.singleShot(50, self._win._show_setup)
 
         self._ui_sync = QTimer()
         self._ui_sync.setInterval(400)
@@ -148,7 +149,7 @@ class SlightyUI:
 
     def _sync_overlay(self) -> None:
         try:
-            if self._win._ready and self._win.isVisible() and not self.video_is_playing():
+            if self._win.isVisible():
                 self._win.hide()
             self._overlay.set_muted(self._win._muted)
             vl = False
@@ -377,12 +378,6 @@ class SlightyUI:
         self._win._camera_sig.emit(img_bytes)
 
     def show_video(self, source: str, title: str = "", muted: bool = True, audio_source: str = "") -> None:
-        try:
-            if not self._win.isVisible():
-                self._win.show()
-            self._win.raise_()
-        except Exception:
-            pass
         self._win._video_open_sig.emit(str(source or ""), str(title or ""), bool(muted), str(audio_source or ""))
 
     def show_image(self, path: str, title: str = "") -> None:
