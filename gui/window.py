@@ -1,6 +1,6 @@
 """gui/window.py — MainWindow — lays the HUD out and owns every signal the rest of the app talks to.
 
-Split out of ui.py in Mark LVII; behaviour unchanged."""
+Modular HUD main window for Slighty."""
 from __future__ import annotations
 
 import json
@@ -117,6 +117,8 @@ class MainWindow(QMainWindow):
     _quiz_sig       = pyqtSignal(str, object, object)  # (topic, questions, grader)
     _quiz_hide_sig  = pyqtSignal()
     _review_sig     = pyqtSignal(str, str, object, object)  # document review payload
+    _swarm_sig      = pyqtSignal(object)  # Slighty V0.1.7 live sub-agent swarm snapshot
+    _update_found_sig = pyqtSignal(object)  # Slighty V0.1.7 startup GitHub update info
 
     def __init__(self, face_path: str):
         super().__init__()
@@ -281,7 +283,7 @@ class MainWindow(QMainWindow):
         # STILL PICTURE needs a scene and a view and nothing else. A Qt
         # install without the multimedia plugins can still put a photo where
         # the avatar sits, and `generate_image` has been looking for somewhere
-        # to show its own output since Mark LV.
+        # to show its own output inside the HUD view.
         self._video_scene = QGraphicsScene(self)
         self._image_item = QGraphicsPixmapItem()
         self._image_item.setTransformationMode(
@@ -416,6 +418,9 @@ class MainWindow(QMainWindow):
         self._quiz_sig.connect(self._show_quiz)
         self._quiz_hide_sig.connect(self._hide_quiz)
         self._review_sig.connect(self._show_review)
+        self._swarm_sig.connect(self._on_swarm_update)
+        self._update_found_sig.connect(self._on_startup_update_found)
+        self._pending_update = None
         self._cam_stop = threading.Event()
 
         # Camera preview overlay (child of central widget, positioned in resizeEvent)
@@ -437,6 +442,8 @@ class MainWindow(QMainWindow):
         sc_full.activated.connect(self._toggle_fullscreen)
         sc_intr = QShortcut(QKeySequence("Escape"), self)
         sc_intr.activated.connect(self._do_interrupt)
+        # Check GitHub for newer Slighty releases shortly after launch
+        QTimer.singleShot(2500, self._start_launch_update_check)
         # Ctrl+Q is deliberately NOT used — too many other apps own it.
         # Quit lives on the QUIT button, Ctrl+Shift+right-click on the core,
         # and the title-bar ✕. Click-through is ONE gesture only:
@@ -1557,7 +1564,7 @@ class MainWindow(QMainWindow):
             self._refresh_routines()
             return
         try:
-            from core.tasks import desktop
+            from core.swarm import desktop
             eng = desktop.engine()
             tasks = eng.list(12) if eng else []
         except Exception:
@@ -1573,7 +1580,7 @@ class MainWindow(QMainWindow):
 
     def _open_task(self, tid: str) -> None:
         try:
-            from core.tasks import desktop
+            from core.swarm import desktop
             eng = desktop.engine()
             t = eng.get(tid) if eng else None
         except Exception:
@@ -1658,18 +1665,16 @@ class MainWindow(QMainWindow):
         _btn("⊞  CREATE DESKTOP SHORTCUT", self._create_desktop_shortcut)
         self._autostart_btn = _btn("◉  AUTO-START: OFF", self._toggle_autostart)
         _btn("⚙  CUSTOMISE ASSISTANT", self._open_customize)
+        _btn("🔒  VOICE LOCK & TRAIN", self._open_voice_lock, self._BTN_PRI)
         _btn("🎧  AUDIO DEVICES", self._open_audio_devices)
         _btn("🧠  MEMORY", self._open_memory_panel)
         _btn("🧩  PLUGINS", self._open_plugin_manager)
         _btn("⚙  PLUGIN SETTINGS", self._open_plugin_settings)
-        # The button is built here with the rest of the drawer; the panel behind
-        # it — and the whole providers package — is imported on the click. The
-        # drawer used to stutter for a measured 2.104 seconds because a state
-        # check imported openwakeword while it was being built, and adding a
-        # second thing that does that would undo the fix rather than repeat it.
-        # "&&": a single & in a button label is Qt's shortcut marker, and it
-        # was being drawn as an underscore — "ENGINE _PROVIDERS".
         _btn("🔌  ENGINE && PROVIDERS", self._open_providers)
+        upd_btn = _btn("⬇  CHECK FOR UPDATES", lambda: self._open_updates(self._pending_update, auto_start=False))
+        if not hasattr(self, "_updates_btns"):
+            self._updates_btns = []
+        self._updates_btns.append(upd_btn)
 
         w.adjustSize()
         return w
@@ -1724,6 +1729,13 @@ class MainWindow(QMainWindow):
         self._ptt_btn = _row(QPushButton())
         self._ptt_btn.clicked.connect(self._toggle_ptt)
         self._refresh_talk_btns()
+
+        self._voice_lock_btn = _row(QPushButton())
+        self._voice_lock_btn.clicked.connect(self._toggle_voice_lock_quick)
+        self._refresh_voice_lock_btn()
+
+        _train_voice_btn = _row(QPushButton("🎙  TRAIN MY VOICE"), self._BTN_DIM)
+        _train_voice_btn.clicked.connect(self._open_voice_lock)
 
         self._hud_btn = _row(QPushButton())
         self._hud_btn.clicked.connect(self._toggle_hud_style)
@@ -2293,7 +2305,7 @@ class MainWindow(QMainWindow):
     def _build_footer(self) -> QWidget:
         self._status_strip = StatusStrip()
         self._status_strip.set_right(
-            "F4 MUTE   ·   F11 FULLSCREEN   ·   ESC INTERRUPT   ·   BY FATIHMAKES")
+            "F4 MUTE   ·   F11 FULLSCREEN   ·   ESC INTERRUPT   ·   SLIGHTY V0.1.7")
         self._refresh_status_strip()
         return self._status_strip
 
@@ -2862,6 +2874,104 @@ class MainWindow(QMainWindow):
         ov = MemoryOverlay(parent=self._utility_parent())
         self._centre_overlay(ov)
         self._memory_overlay = ov
+
+    def _open_voice_lock(self):
+        from gui.voice_trainer import VoiceLockOverlay
+        ov = VoiceLockOverlay(parent=self._utility_parent())
+        ov.lock_changed.connect(lambda _on: self._refresh_voice_lock_btn())
+        self._centre_overlay(ov)
+        self._voice_lock_overlay = ov
+
+    # ── Auto-updater (GitHub release / branch check + safe update) ───────────
+
+    def _open_updates(self, info=None, auto_start: bool = False):
+        from gui.update_panel import UpdateOverlay
+        eff_info = info if info is not None else self._pending_update
+        ov = UpdateOverlay(
+            initial_info=eff_info,
+            auto_start=bool(auto_start),
+            parent=self._utility_parent(),
+        )
+        ov.update_detected.connect(self._on_startup_update_found)
+        self._centre_overlay(ov)
+        self._update_overlay = ov
+
+    def _start_launch_update_check(self) -> None:
+        try:
+            from memory.config_manager import get_auto_update_check_enabled
+            if not get_auto_update_check_enabled():
+                return
+        except Exception:
+            pass
+
+        def _worker():
+            try:
+                from core.updater import check_for_updates
+                info = check_for_updates(timeout=8.0)
+                if info.available and not info.error:
+                    self._update_found_sig.emit(info)
+            except Exception:
+                pass
+
+        threading.Thread(target=_worker, daemon=True, name="slighty-update-check").start()
+
+    def _on_startup_update_found(self, info) -> None:
+        if info is None or not getattr(info, "available", False):
+            return
+        self._pending_update = info
+        ver = getattr(info, "latest_version", "") or "new"
+        for b in list(getattr(self, "_updates_btns", [])):
+            try:
+                b.setText(f"⬆  UPDATE AVAILABLE (v{ver})")
+                b.setStyleSheet(self._BTN_PRI)
+            except Exception:
+                pass
+        try:
+            self._log.append_log(
+                f"SYS: Newer version detected (v{ver}). Click 'CHECK FOR UPDATES' or the update banner to install."
+            )
+        except Exception:
+            pass
+        overlay = getattr(self, "_overlay_instance", None)
+        if overlay is not None and hasattr(overlay, "show_update_available"):
+            overlay.show_update_available(info)
+
+    def _refresh_voice_lock_btn(self):
+        if not hasattr(self, "_voice_lock_btn"):
+            return
+        try:
+            from core.voice_auth import get_authenticator
+            from memory.config_manager import get_voice_lock_enabled
+            trained = get_authenticator().is_trained()
+            on = get_voice_lock_enabled() and trained
+        except Exception:
+            trained, on = False, False
+        if not trained:
+            self._voice_lock_btn.setText("🔒  VOICE LOCK: TRAIN FIRST")
+            self._voice_lock_btn.setStyleSheet(btn_css("dim"))
+        elif on:
+            self._voice_lock_btn.setText("🔒  VOICE LOCK: ON")
+            self._voice_lock_btn.setStyleSheet(btn_css("on"))
+        else:
+            self._voice_lock_btn.setText("🔓  VOICE LOCK: OFF")
+            self._voice_lock_btn.setStyleSheet(btn_css("off"))
+
+    def _toggle_voice_lock_quick(self):
+        try:
+            from core.voice_auth import get_authenticator
+            from memory.config_manager import get_voice_lock_enabled, save_voice_lock_enabled
+            if not get_authenticator().is_trained():
+                self._open_voice_lock()
+                return
+            want = not get_voice_lock_enabled()
+            save_voice_lock_enabled(want)
+            self._refresh_voice_lock_btn()
+            self._log.append_log(f"SYS: Voice Lock {'ON — listening only to your voice' if want else 'OFF'}.")
+        except Exception as exc:
+            self._log.append_log(f"ERR: Voice Lock toggle failed — {exc}")
+
+    def _on_swarm_update(self, _snap):
+        self._refresh_tasks()
 
     # ── Irreversible-action confirmation ─────────────────────────────────────
 

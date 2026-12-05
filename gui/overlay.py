@@ -488,6 +488,8 @@ class OverlayWindow(QWidget):
     state_in = pyqtSignal(str)
     chat_in = pyqtSignal(str, str, bool)
     log_in = pyqtSignal(str)
+    swarm_in = pyqtSignal(object)
+    update_in = pyqtSignal(object)
 
     def __init__(self, parent: QWidget | None = None, engine=None) -> None:
         super().__init__(parent)
@@ -544,6 +546,9 @@ class OverlayWindow(QWidget):
         # the main HUD is normally hidden — this is the surface people see.
         self._cam_active = False
         self._screen_active = False
+        self._voice_lock_active = False
+        self._active_tab = "chat"  # 'chat' | 'swarm'
+        self._swarm_active_count = 0
         try:
             from memory.config_manager import get_overlay_opacity
             self._menu_opacity = get_overlay_opacity()
@@ -610,6 +615,73 @@ class OverlayWindow(QWidget):
             """
         )
         self._chat.setHtml("")
+
+        # Slighty V0.1.7: live parallel sub-agents tab + pill switcher
+        try:
+            from gui.swarm_panel import SwarmPanel
+            self._swarm_panel = SwarmPanel(self)
+            self._swarm_panel.view_task.connect(self._on_swarm_view_task)
+            self._swarm_panel.hide()
+        except Exception:
+            self._swarm_panel = None
+
+        self._tab_chat_btn = QPushButton("CHAT", self)
+        self._tab_swarm_btn = QPushButton("SWARM (0)", self)
+        for tb, tname in ((self._tab_chat_btn, "chat"), (self._tab_swarm_btn, "swarm")):
+            tb.setCursor(Qt.CursorShape.PointingHandCursor)
+            tb.setFixedHeight(22)
+            tb.clicked.connect(lambda _=False, n=tname: self._set_tab(n))
+            tb.hide()
+        self._update_tab_styles()
+
+        self._pending_update = None
+        self._update_banner = QPushButton("⬆ Newer version detected — click this to update", self)
+        self._update_banner.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._update_banner.setFixedHeight(24)
+        self._update_banner.setStyleSheet("""
+            QPushButton {
+                background: rgba(0, 230, 140, 32);
+                color: #8cffc8;
+                border: 1px solid rgba(0, 230, 140, 140);
+                border-radius: 11px;
+                font-family: 'Segoe UI'; font-size: 10px; font-weight: bold;
+                letter-spacing: 0.6px; padding: 0 10px;
+            }
+            QPushButton:hover {
+                background: rgba(0, 230, 140, 62);
+                color: #ffffff;
+                border: 1px solid #00ff99;
+            }
+        """)
+        self._update_banner.clicked.connect(self._on_update_banner_clicked)
+        self._update_banner.hide()
+
+        self._update_toast = QPushButton("⬆ Newer version detected — click this to update")
+        self._update_toast.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowDoesNotAcceptFocus
+        )
+        self._update_toast.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self._update_toast.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._update_toast.setStyleSheet("""
+            QPushButton {
+                background: rgba(8, 22, 34, 235);
+                color: #8cffc8;
+                border: 1px solid rgba(0, 230, 140, 185);
+                border-radius: 13px;
+                font-family: 'Segoe UI'; font-size: 10px; font-weight: bold;
+                letter-spacing: 0.4px; padding: 5px 12px;
+            }
+            QPushButton:hover {
+                background: rgba(12, 40, 52, 245);
+                color: #ffffff;
+                border: 1px solid #00ff99;
+            }
+        """)
+        self._update_toast.clicked.connect(self._on_update_banner_clicked)
+        self._update_toast.hide()
 
         self._input = QLineEdit(self)
         self._input.setPlaceholderText("Ask JARVIS…")  # updated from configured identity
@@ -686,7 +758,7 @@ class OverlayWindow(QWidget):
         # use the same widget stack and geometry, so the controls always appear
         # where the original menu was.
         self._drawer_host = UtilityShell()
-        self._drawer_host.setFixedSize(440, 420)
+        self._drawer_host.setFixedSize(440, 468)
         self._drawer_host.installEventFilter(self)
         self._panel_hover = {"gear": False, "sliders": False}
         self._icon_hover = {"gear": False, "sliders": False}
@@ -700,7 +772,7 @@ class OverlayWindow(QWidget):
                 for panel in (self._setup_panel, self._controls_panel):
                     if panel is not None:
                         panel.setFixedWidth(440)
-                        panel.setFixedHeight(420)
+                        panel.setFixedHeight(468)
                         panel.installEventFilter(self)
         except Exception:
             self._setup_panel = None
@@ -725,8 +797,10 @@ class OverlayWindow(QWidget):
         self.state_in.connect(self._apply_state, Qt.ConnectionType.QueuedConnection)
         self.chat_in.connect(self._apply_chat, Qt.ConnectionType.QueuedConnection)
         self.log_in.connect(self._apply_log, Qt.ConnectionType.QueuedConnection)
+        self.swarm_in.connect(self._apply_swarm, Qt.ConnectionType.QueuedConnection)
+        self.update_in.connect(self._apply_update_info, Qt.ConnectionType.QueuedConnection)
 
-        # The original Mark LVII pages hide themselves without knowing about the
+        # Embedded settings pages hide themselves without knowing about the
         # shared host they live in. Watch for an empty one instead of leaving
         # an invisible, mouse-blocking window behind.
         self._host_watch = QTimer(self)
@@ -1203,16 +1277,31 @@ class OverlayWindow(QWidget):
         hover = self._state == "hover"
 
         show_expanded = expanded and (not self._animating or self._exp_t > 0.28)
-        self._chat.setVisible(show_expanded)
+        has_update = bool(self._pending_update and getattr(self._pending_update, "available", False))
+        self._chat.setVisible(show_expanded and self._active_tab == "chat")
+        if self._swarm_panel is not None:
+            self._swarm_panel.setVisible(show_expanded and self._active_tab == "swarm")
+        self._tab_chat_btn.setVisible(show_expanded)
+        self._tab_swarm_btn.setVisible(show_expanded)
+        self._update_banner.setVisible(show_expanded and has_update)
         self._input.setVisible(show_expanded)
         for b in self._bar_buttons:
             b.setVisible(show_expanded)
 
         if expanded:
-            self._chat.setGeometry(
-                22, EXPANDED_STAGE + 10,
-                w - 44, max(120, h - EXPANDED_STAGE - 126),
+            self._tab_chat_btn.setGeometry(22, EXPANDED_STAGE - 32, 64, 22)
+            self._tab_swarm_btn.setGeometry(92, EXPANDED_STAGE - 32, 102, 22)
+            top_pad = 8
+            if has_update:
+                self._update_banner.setGeometry(22, EXPANDED_STAGE + 4, w - 44, 24)
+                top_pad = 34
+            body_rect = QRect(
+                22, EXPANDED_STAGE + top_pad,
+                w - 44, max(110, h - EXPANDED_STAGE - (116 + top_pad)),
             )
+            self._chat.setGeometry(body_rect)
+            if self._swarm_panel is not None:
+                self._swarm_panel.setGeometry(body_rect)
             self._input.setGeometry(22, h - 108, w - 44, 36)
             by = h - 52
             self._bar_mic.move(24, by + 3)
@@ -1220,8 +1309,14 @@ class OverlayWindow(QWidget):
             self._bar_sliders.move(104, by + 3)
             self._bar_gear.move(144, by + 3)
             self._bar_power.move(w - 56, by + 3)
+            self._update_toast.hide()
         else:
             self._hide_popups()
+            if has_update and self.isVisible():
+                self._position_update_toast()
+                self._update_toast.show()
+            else:
+                self._update_toast.hide()
 
         if hover:
             if not self._controls_popup.isVisible():
@@ -1375,9 +1470,9 @@ class OverlayWindow(QWidget):
             return
         other = "sliders" if kind == "gear" else "gear"
         self._return_panel = panel
-        host.setFixedSize(440, 420)
+        host.setFixedSize(440, 468)
         host.setGeometry(self._popup_rect(host, host.size()))
-        host.show_page(panel, 440, 420)
+        host.show_page(panel, 440, 468)
         self._hide_popup(other)
 
     # Travel window and hover margin: leaving the settings icon must not slam
@@ -1711,12 +1806,118 @@ class OverlayWindow(QWidget):
             cy = g.top() + g.height() / 2
         return (x - cx) ** 2 + (y - cy) ** 2 <= 70 ** 2
 
-    def set_activity_indicators(self, cam: bool, screen: bool) -> None:
-        """Mirror the main HUD's camera/screen state into the floating panel."""
+    def set_activity_indicators(self, cam: bool, screen: bool, voice_lock: bool | None = None) -> None:
+        """Mirror the main HUD's camera/screen/voice-lock state into the floating panel."""
         cam, screen = bool(cam), bool(screen)
-        if cam != self._cam_active or screen != self._screen_active:
-            self._cam_active, self._screen_active = cam, screen
+        vl = self._voice_lock_active if voice_lock is None else bool(voice_lock)
+        if cam != self._cam_active or screen != self._screen_active or vl != self._voice_lock_active:
+            self._cam_active, self._screen_active, self._voice_lock_active = cam, screen, vl
             self.update()
+
+    def show_swarm_update(self, snap: list[dict]) -> None:
+        self.swarm_in.emit(list(snap or []))
+
+    def show_update_available(self, info) -> None:
+        self.update_in.emit(info)
+
+    def _apply_update_info(self, info) -> None:
+        if info is None or not getattr(info, "available", False):
+            self._pending_update = None
+            self._update_banner.hide()
+            self._update_toast.hide()
+            self._layout_children()
+            return
+        self._pending_update = info
+        ver = getattr(info, "latest_version", "") or "new"
+        msg = f"⬆ Newer version detected (v{ver}) — click this to update"
+        self._update_banner.setText(msg)
+        self._update_toast.setText(msg)
+        self._update_toast.adjustSize()
+        self._layout_children()
+        self.update()
+
+    def _position_update_toast(self) -> None:
+        self._update_toast.adjustSize()
+        g = self._screen_rect()
+        tw, th = self._update_toast.width(), self._update_toast.height()
+        cx = self.x() + self.width() // 2
+        x = int(_clamp(cx - tw // 2, g.left() + 8, g.right() - tw - 8))
+        y = self.y() - th - 6
+        if y < g.top() + 8:
+            y = min(g.bottom() - th - 8, self.y() + self.height() + 6)
+        self._update_toast.move(x, y)
+
+    def _on_update_banner_clicked(self) -> None:
+        if self._engine is not None and hasattr(self._engine, "_open_updates"):
+            self._update_toast.hide()
+            self._engine._open_updates(self._pending_update, auto_start=True)
+
+    def moveEvent(self, event) -> None:  # noqa: N802
+        super().moveEvent(event)
+        if getattr(self, "_update_toast", None) is not None and self._update_toast.isVisible():
+            self._position_update_toast()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        super().hideEvent(event)
+        if getattr(self, "_update_toast", None) is not None:
+            self._update_toast.hide()
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        if getattr(self, "_update_toast", None) is not None:
+            self._update_toast.hide()
+        super().closeEvent(event)
+
+    def _apply_swarm(self, snap: list[dict]) -> None:
+        active = sum(
+            1 for t in (snap or [])
+            if t.get("status") in ("running", "queued", "scheduled", "waiting_quota")
+        )
+        self._swarm_active_count = active
+        self._tab_swarm_btn.setText(f"SWARM ({active})" if active else f"SWARM ({len(snap or [])})")
+        self._update_tab_styles()
+        if self._swarm_panel is not None:
+            self._swarm_panel.set_tasks(snap or [])
+
+    def _set_tab(self, tab: str) -> None:
+        self._active_tab = "swarm" if tab == "swarm" else "chat"
+        self._update_tab_styles()
+        self._layout_children()
+        self.update()
+
+    def _update_tab_styles(self) -> None:
+        for btn, key in ((self._tab_chat_btn, "chat"), (self._tab_swarm_btn, "swarm")):
+            sel = self._active_tab == key
+            glow = key == "swarm" and self._swarm_active_count > 0
+            border_c = C.GREEN if glow else (C.PRI if sel else C.BORDER)
+            bg = f"rgba({PRI.red()}, {PRI.green()}, {PRI.blue()}, {0.26 if sel else 0.08})"
+            fg = C.WHITE if sel else (C.GREEN if glow else C.TEXT_DIM)
+            btn.setStyleSheet(f"""
+                QPushButton {{
+                    background: {bg}; color: {fg};
+                    border: 1px solid {border_c}; border-radius: 11px;
+                    font-family: 'Segoe UI'; font-size: 9px; font-weight: bold;
+                    letter-spacing: 0.8px; padding: 0 8px;
+                }}
+                QPushButton:hover {{ border: 1px solid {C.PRI}; color: {C.WHITE}; }}
+            """)
+
+    def _on_swarm_view_task(self, tid: str) -> None:
+        try:
+            from core.swarm import desktop
+            eng = desktop.engine()
+            task = eng.get(tid) if eng else None
+            if not task:
+                return
+            title = task.get("title") or tid
+            res = (task.get("result") or task.get("error") or "").strip()
+            pdir = task.get("project_dir") or ""
+            msg = f"[{task.get('agent', 'agent').upper()}] {title}\n{res[:1400]}"
+            if pdir:
+                msg += f"\nFolder: {pdir}"
+            self.stream_chat("system", msg, final=True)
+            self._set_tab("chat")
+        except Exception:
+            pass
 
     def set_menu_opacity(self, value: float) -> None:
         """Live preview/set of the glass opacity from the Appearance page."""
@@ -2228,6 +2429,7 @@ class OverlayWindow(QWidget):
         # glance what SLIGHTY is currently using.
         dots = (
             ("MIC", not self._muted, GREEN, MUTED_C),
+            ("LCK", self._voice_lock_active, ACC2 if self._voice_lock_active else PRI, TEXT_DIM),
             ("CAM", self._cam_active, ACC2, TEXT_DIM),
             ("SCR", self._screen_active, ACC, TEXT_DIM),
         )
@@ -2237,7 +2439,7 @@ class OverlayWindow(QWidget):
         p.setFont(f)
         for i, (label, on, lit, dim) in enumerate(dots):
             x = 24.0 + i * 38.0
-            y = 15.0
+            y = 14.0
             col = lit if on else dim
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(col if on else _with_alpha(dim, 0.35))
@@ -2249,9 +2451,9 @@ class OverlayWindow(QWidget):
 
         # title
         p.setPen(tinted(PRI, 0.95))
-        f = QFont("Bahnschrift", 15)
+        f = QFont("Bahnschrift", 14)
         f.setWeight(QFont.Weight.DemiBold)
-        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3.2)
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3.0)
         p.setFont(f)
         p.drawText(24, 34, self._assistant_label)
 

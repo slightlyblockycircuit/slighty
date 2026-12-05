@@ -1,26 +1,11 @@
-"""ui.py — the entry point to the HUD.
-
-Mark LVII moved the implementation into the gui/ package. This file keeps
-JarvisUI — the object main.py builds and every plugin receives as `player` —
-and re-exports every name ui.py has ever defined, so `from ui import X`
-written against an older Mark still finds X here.
-"""
+"""Slighty V0.1.7 — Thread-safe UI bridge (Overlay + Engine Hub)."""
 from __future__ import annotations
 
-import json
-import math
 import os
-import platform
-import random
-import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
-import psutil
-
-# Before any Qt import: Qt's video backend prints signed stream URLs otherwise.
 os.environ.setdefault("QT_LOGGING_RULES", "qt.multimedia.*=false")
 
 from PyQt6.QtCore import QTimer
@@ -35,9 +20,15 @@ from gui import widgets as _gui_widgets
 from gui import window as _gui_window
 from gui.window import MainWindow
 
-# Compatibility: every top-level name the old single-file ui.py had.
-for _mod in (_gui_theme, _gui_metrics, _gui_hud, _gui_widgets, _gui_overlays,
-             _gui_providers_panel, _gui_window):
+for _mod in (
+    _gui_theme,
+    _gui_metrics,
+    _gui_hud,
+    _gui_widgets,
+    _gui_overlays,
+    _gui_providers_panel,
+    _gui_window,
+):
     for _name, _value in vars(_mod).items():
         if not _name.startswith("__") and _name not in globals():
             globals()[_name] = _value
@@ -47,24 +38,15 @@ del _mod, _name, _value
 class _RootShim:
     def __init__(self, app: QApplication):
         self._app = app
+
     def mainloop(self):
         self._app.exec()
+
     def protocol(self, *_):
         pass
 
 
 def _auto_ui_scale() -> float:
-    """A scale for the interface from the primary screen's usable height.
-
-    The HUD's sizes were laid out on a 1080-pixel-tall screen. Windows only
-    enlarges them when the user has raised display scaling, so on a 1440p
-    monitor at 100% — and even at 125% — the panels came out small enough to be
-    hard to read. Measured against 900 logical pixels rather than 1080 because
-    the designed sizes were on the small side even there.
-
-    Windows only, through calls that are not DPI-virtualised — so nothing about
-    the process's DPI awareness is touched before Qt sets it. Elsewhere the
-    system's own scaling is trusted and this returns 1."""
     if sys.platform != "win32":
         return 1.0
     try:
@@ -72,7 +54,7 @@ def _auto_ui_scale() -> float:
         user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
         hdc = user32.GetDC(0)
         try:
-            physical_h = gdi32.GetDeviceCaps(hdc, 117)      # DESKTOPVERTRES
+            physical_h = gdi32.GetDeviceCaps(hdc, 117)
         finally:
             user32.ReleaseDC(0, hdc)
         percent = ctypes.windll.shcore.GetScaleFactorForDevice(0) or 100
@@ -83,12 +65,8 @@ def _auto_ui_scale() -> float:
 
 
 def _apply_ui_scale() -> None:
-    """Set Qt's global scale factor. Must run before QApplication exists.
-
-    `ui_scale` in config/api_keys.json overrides the automatic choice (0.5 to
-    3); QT_SCALE_FACTOR set by the user is never overridden."""
     if QApplication.instance() is not None or os.environ.get("QT_SCALE_FACTOR"):
-        return              # too late, or the user set it themselves
+        return
     try:
         from memory.config_manager import get_ui_scale
         scale = get_ui_scale() or _auto_ui_scale()
@@ -98,44 +76,42 @@ def _apply_ui_scale() -> None:
         os.environ["QT_SCALE_FACTOR"] = f"{scale:.2f}"
 
 
-class JarvisUI:
-    def __init__(self, face_path: str, size=None):
+class SlightyUI:
+    def __init__(self, face_path: str = "face.png", size=None):
         _apply_ui_scale()
         self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("Fusion")
         self._win = MainWindow(face_path)
         self.root = _RootShim(self._app)
 
-        # The old dashboard is now the engine room. It stays alive because it
-        # owns the log, drop zone, provider panels and every handler main.py
-        # calls, but what the user sees is the reactor-core overlay.
         from gui.overlay import OverlayWindow
         self._overlay = OverlayWindow(engine=self._win)
         self._win._overlay_instance = self._overlay
         try:
             from gui.theme import _read_full_config
-            configured_name = _read_full_config().get("assistant_name", "JARVIS") or "JARVIS"
+            configured_name = _read_full_config().get("assistant_name", "SLIGHTY") or "SLIGHTY"
             self._overlay.set_identity(configured_name)
         except Exception:
             try:
-                self._overlay.set_identity("JARVIS")
+                self._overlay.set_identity("SLIGHTY")
             except Exception:
                 pass
+
         self._overlay.text_submitted.connect(self._on_overlay_text)
         self._overlay.mute_toggled.connect(self._on_overlay_mute)
         self._overlay.interrupt_requested.connect(self._on_overlay_interrupt)
         self._overlay.file_dropped.connect(self._on_overlay_file)
         self._overlay.quit_requested.connect(self._win._confirm_quit)
-        # Global mouse guard: a click-through window cannot receive the Ctrl+
-        # click that undoes it, so listen system-wide for that one gesture.
+
         try:
             from core.win_mouse_hook import install_global_click_guard
             ok = install_global_click_guard(
                 self._overlay.point_over_core_global,
-                self._overlay.restore_input)
-            print(f"[JARVIS] Click-through restore guard: {'on' if ok else 'unavailable'}")
-        except Exception as e:
-            print(f"[JARVIS] Click-through restore guard unavailable: {e}")
+                self._overlay.restore_input,
+            )
+            print(f"[Slighty] Click-through guard: {'on' if ok else 'unavailable'}")
+        except Exception:
+            pass
 
         if self._win._ready:
             self._win.hide()
@@ -143,14 +119,11 @@ class JarvisUI:
             self._win.show()
         self._overlay.show()
 
-        # F4 and pipeline state can change mute without going through the
-        # overlay button, so mirror the flag a few times a second.
         self._ui_sync = QTimer()
         self._ui_sync.setInterval(400)
         self._ui_sync.timeout.connect(self._sync_overlay)
         self._ui_sync.start()
 
-    # ── overlay glue ────────────────────────────────────────────────────
     def _on_overlay_text(self, text: str) -> None:
         cb = self._win.on_text_command
         if callable(cb):
@@ -175,20 +148,37 @@ class JarvisUI:
 
     def _sync_overlay(self) -> None:
         try:
-            if (self._win._ready and self._win.isVisible()
-                    and not self.video_is_playing()):
+            if self._win._ready and self._win.isVisible() and not self.video_is_playing():
                 self._win.hide()
             self._overlay.set_muted(self._win._muted)
+            vl = False
+            try:
+                from core.voice_auth import get_authenticator
+                from memory.config_manager import get_voice_lock_enabled
+                vl = get_voice_lock_enabled() and get_authenticator().is_trained()
+            except Exception:
+                pass
             hud = getattr(self._win, "hud", None)
             if hud is not None:
                 self._overlay.set_activity_indicators(
                     getattr(hud, "cam_active", False),
-                    getattr(hud, "screen_active", False))
+                    getattr(hud, "screen_active", False),
+                    voice_lock=vl,
+                )
+        except Exception:
+            pass
+
+    def show_swarm_update(self, snap: list[dict]) -> None:
+        try:
+            self._win._swarm_sig.emit(list(snap or []))
+        except Exception:
+            pass
+        try:
+            self._overlay.show_swarm_update(list(snap or []))
         except Exception:
             pass
 
     def stream_transcript(self, role: str, text: str, final: bool = False) -> None:
-        """Thread-safe: live user/assistant words for the glass chat."""
         try:
             self._overlay.stream_chat(role, text, final)
         except Exception:
@@ -252,12 +242,9 @@ class JarvisUI:
         self._win.on_audio_device_change = cb
 
     def show_confirm(self, title: str, detail: str) -> None:
-        """Thread-safe: raise the irreversible-action gate. Called from action
-        handlers running in executor threads, so it goes through a signal."""
         self._win._confirm_sig.emit(str(title)[:120], str(detail)[:300])
 
     def hide_confirm(self) -> None:
-        """Thread-safe: take the gate down."""
         self._win._confirm_hide_sig.emit()
 
     @property
@@ -301,9 +288,6 @@ class JarvisUI:
         self._win.wake_get_state = cb
 
     def set_audio_level(self, level: float) -> None:
-        """Thread-safe: feed a 0.0–1.0 live audio level to the HUD waveform.
-        Called from the audio threads; a plain float store is atomic under the
-        GIL, so no signal/lock is needed for this cosmetic value."""
         try:
             self._win.hud.set_audio_level(level)
         except Exception:
@@ -314,11 +298,7 @@ class JarvisUI:
             pass
 
     def glance(self, dx: float, dy: float, hold: float = 1.1) -> None:
-        """Ask the avatar to look somewhere for a moment (see HoloAvatar.glance)."""
-        try:
-            self._win.hud.glance(dx, dy, hold)
-        except Exception:
-            pass
+        pass
 
     @property
     def ptt_hold(self):
@@ -337,9 +317,6 @@ class JarvisUI:
         self._win.on_push_to_talk = cb
 
     def push_visemes(self, frames, hop: float, at: float) -> None:
-        """Thread-safe: post a schedule of (level, openness, width) mouth frames
-        for JARVIS's own speech. `at` is the wall-clock time the batch begins to
-        sound, not the time of the call. See HudCanvas.push_visemes()."""
         try:
             self._win.hud.push_visemes(frames, hop, at)
         except Exception:
@@ -360,20 +337,14 @@ class JarvisUI:
             pass
 
     def write_log(self, text: str):
-        # Mirrored to the console when there is one. Started with pythonw -
-        # how most people run this - there is no console and no log file, so
-        # when something goes wrong the only evidence is a scrolling panel
-        # the user has to photograph. A copy on stdout makes `python main.py`
-        # a usable debugging run. Encoded failures are ignored: an emoji in a
-        # log line must never take down the caller that reported a problem.
         try:
             print(text, flush=True)
         except Exception:
             pass
         try:
             self._win._log_sig.emit(text)
-        except Exception as e:
-            print(f'[UI] log emit failed: {e!r}', flush=True)
+        except Exception:
+            pass
         try:
             self._overlay.write_log(text)
         except Exception:
@@ -384,124 +355,67 @@ class JarvisUI:
             time.sleep(0.1)
 
     def show_content(self, title: str, text: str):
-        """Thread-safe: display content in the panel below the HUD."""
         self._win._content_sig.emit(title[:48], text[:4000])
 
     def show_code_job(self, job: dict) -> None:
-        """Thread-safe: draw the coding agent's live progress in the panel."""
         self._win._codejob_sig.emit(dict(job))
 
     def show_quiz(self, topic: str, questions, grade=None) -> None:
-        """Thread-safe: put an interactive quiz on the board.
-
-        `grade(question, given)` decides each answer — the plugin supplies it so
-        the marking rules live with the questions rather than being duplicated
-        here. Returning None from it means "JARVIS should judge this one", which
-        is how open answers and near-miss gap-fills are handled.
-
-        Returns immediately: the user answers at their own pace and the finished
-        result is delivered back through on_text_command.
-        """
         self._win._quiz_sig.emit(str(topic or ""), list(questions or []), grade)
 
     def hide_quiz(self) -> None:
-        """Thread-safe: clear any quiz currently on the board."""
         self._win._quiz_hide_sig.emit()
 
     def show_review(self, title: str, summary: str, findings, unclear=None) -> None:
-        """Thread-safe: lay a document review into the panel below the HUD.
-
-        `findings` is a list of {heading, detail, severity, quote, suggestion};
-        severity is one of 'serious' / 'caution' / 'note' and decides colour and
-        order here, so the caller supplies no styling of its own.
-        """
-        self._win._review_sig.emit(str(title or ""), str(summary or ""),
-                                   list(findings or []), list(unclear or []))
+        self._win._review_sig.emit(str(title or ""), str(summary or ""), list(findings or []), list(unclear or []))
 
     def prompt_reconfig(self):
-        """Thread-safe: show the API key setup overlay (e.g. after an auth error)."""
         self._win._ready = False
         self._win._reconfig_sig.emit()
 
     def show_camera_frame(self, img_bytes: bytes):
-        """Thread-safe: show a webcam frame in the small overlay (screen captures)."""
         self._win._camera_sig.emit(img_bytes)
 
-    def show_video(self, source: str, title: str = "", muted: bool = True,
-                   audio_source: str = "") -> None:
-        """Thread-safe: play a video where the avatar normally is.
-
-        `source` is a local path or a direct media URL. `audio_source` is for
-        the case where the sound arrives as its own stream — YouTube serves no
-        combined format any more — and when it is given the two are played
-        together and kept in step.
-
-        Muted by default, and that is a decision rather than a default: a
-        soundtrack talking over JARVIS is the one way this could make the
-        assistant worse. The user turns sound on from the header button or by
-        asking, and closes it the same two ways.
-
-        The player lives in the main window, which is normally hidden behind
-        the floating core. Raise it for playback and let _sync_overlay leave it
-        alone until the video stops; otherwise the play request would resolve
-        to a stream the user never sees.
-        """
+    def show_video(self, source: str, title: str = "", muted: bool = True, audio_source: str = "") -> None:
         try:
             if not self._win.isVisible():
                 self._win.show()
             self._win.raise_()
         except Exception:
             pass
-        self._win._video_open_sig.emit(str(source or ""), str(title or ""),
-                                       bool(muted), str(audio_source or ""))
+        self._win._video_open_sig.emit(str(source or ""), str(title or ""), bool(muted), str(audio_source or ""))
 
     def show_image(self, path: str, title: str = "") -> None:
-        """Thread-safe: put a still picture where the avatar normally is.
-
-        The same surface the video uses, so a picture, a video and the live
-        camera can never be on screen at once — and `stop_video()` closes a
-        picture too, which is why "close it" needed nothing new.
-
-        `generate_image` has been calling this method by name since it was
-        written, against the possibility that it would one day exist. It does
-        now, so a picture JARVIS draws appears on the HUD instead of only in a
-        folder.
-        """
         self._win._image_open_sig.emit(str(path or ""), str(title or ""))
 
+    def show_update_available(self, info) -> None:
+        self._overlay.show_update_available(info)
+
     def stop_video(self) -> None:
-        """Thread-safe: close the video and give the HUD back to the avatar."""
         self._win._video_close_sig.emit()
 
     def set_video_muted(self, muted: bool) -> None:
-        """Thread-safe: silence or unsilence whatever is playing."""
         self._win._video_mute_sig.emit(bool(muted))
 
     def video_is_playing(self) -> bool:
         return bool(self._win.video_is_playing())
 
     def seek_video(self, seconds: float, relative: bool = True) -> None:
-        """Thread-safe: move the video on the display — by `seconds` (negative is
-        back) when relative, or to `seconds` from the start."""
         self._win._video_seek_sig.emit(float(seconds), bool(relative))
 
     def pause_video(self, paused: bool = True) -> None:
-        """Thread-safe: pause or resume the video on the display."""
         self._win._video_pause_sig.emit(bool(paused))
 
     def video_state(self) -> dict:
-        """kind ('video' | 'image' | ''), position, duration (seconds), paused."""
         try:
             return dict(self._win.video_state())
         except Exception:
             return {}
 
     def start_camera_stream(self) -> None:
-        """Thread-safe: start live camera feed in the full HUD area."""
         self._win.start_camera_stream()
 
     def stop_camera_stream(self) -> None:
-        """Thread-safe: stop the live camera feed."""
         self._win.stop_camera_stream()
 
     @property
@@ -514,3 +428,7 @@ class JarvisUI:
     def stop_speaking(self):
         if not self.muted:
             self.set_state("LISTENING")
+
+
+# Compatibility alias for any plugin/action inspecting JarvisUI
+JarvisUI = SlightyUI

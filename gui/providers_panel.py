@@ -1,6 +1,6 @@
 """gui/providers_panel.py — ENGINE & PROVIDERS — the panel that chooses what holds the conversation.
 
-Split out of ui.py in Mark LVII; behaviour unchanged."""
+Modular engine and provider settings panel for Slighty."""
 from __future__ import annotations
 
 import json

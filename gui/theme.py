@@ -1,6 +1,4 @@
-"""gui/theme.py — Palette, typography and the configuration values every part of the HUD reads.
-
-Split out of ui.py in Mark LVII; behaviour unchanged."""
+"""Slighty V0.1.7 — Palette, typography and theme utilities."""
 from __future__ import annotations
 
 import json
@@ -59,10 +57,7 @@ from PyQt6.QtWidgets import (
     QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QProgressBar, QSlider,
 )
 
-try:
-    from core.avatar import HoloAvatar
-except Exception:      # pragma: no cover — HUD must never die over cosmetics
-    HoloAvatar = None
+HoloAvatar = None
 
 
 def _base_dir() -> Path:
@@ -85,8 +80,8 @@ def _read_full_config() -> dict:
 
 # Single source of truth for the release name — the window title, the header
 # badge and the readme must never disagree again.
-APP_VERSION  = "MARK LVII"
-APP_PROTOCOL = APP_VERSION.split()[-1]
+APP_VERSION  = "SLIGHTY V0.1.7"
+APP_PROTOCOL = "V0.1.7"
 
 _DEFAULT_W, _DEFAULT_H = 980, 700
 _MIN_W,     _MIN_H     = 820, 580

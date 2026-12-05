@@ -722,3 +722,49 @@ def save_providers(mode: str = None, pipeline: dict = None, creds: dict = None,
 
     data["providers"] = block
     _write_config(data)
+
+
+# ── Voice Lock & Sub-Agent Swarm (Slighty V0.1.7) ────────────────────────────
+
+def get_voice_lock_enabled() -> bool:
+    """When True, Slighty verifies the speaker against the enrolled voice profile."""
+    return bool(load_api_keys().get("voice_lock_enabled", False))
+
+
+def save_voice_lock_enabled(enabled: bool) -> None:
+    _save_flag("voice_lock_enabled", bool(enabled))
+
+
+def get_voice_lock_sensitivity() -> str:
+    val = str(load_api_keys().get("voice_lock_sensitivity", "balanced")).strip().lower()
+    return val if val in ("relaxed", "balanced", "strict") else "balanced"
+
+
+def save_voice_lock_sensitivity(sensitivity: str) -> None:
+    val = str(sensitivity or "balanced").strip().lower()
+    _save_flag("voice_lock_sensitivity", val if val in ("relaxed", "balanced", "strict") else "balanced")
+
+
+def get_swarm_max_parallel() -> int:
+    try:
+        v = int(load_api_keys().get("swarm_max_parallel", 6) or 6)
+        return max(2, min(12, v))
+    except (TypeError, ValueError):
+        return 6
+
+
+def save_swarm_max_parallel(n: int) -> None:
+    try:
+        v = max(2, min(12, int(n)))
+    except (TypeError, ValueError):
+        v = 6
+    _save_flag("swarm_max_parallel", v)
+
+
+def get_auto_update_check_enabled() -> bool:
+    """Check GitHub for newer Slighty versions automatically on launch."""
+    return bool(load_api_keys().get("auto_update_check", True))
+
+
+def save_auto_update_check_enabled(enabled: bool) -> None:
+    _save_flag("auto_update_check", bool(enabled))

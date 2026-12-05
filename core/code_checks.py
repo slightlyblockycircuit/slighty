@@ -623,7 +623,7 @@ class _JarvisProfile:
             return ""
         lines = []
         for node in tree.body:
-            if not (isinstance(node, ast.ClassDef) and node.name == "JarvisUI"):
+            if not (isinstance(node, ast.ClassDef) and node.name in ("SlightyUI", "JarvisUI")):
                 continue
             for f in node.body:
                 if not isinstance(f, ast.FunctionDef) or f.name.startswith("_"):

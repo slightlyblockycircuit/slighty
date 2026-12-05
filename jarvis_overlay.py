@@ -39,8 +39,8 @@ def _single_instance_already_running() -> bool:
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("JARVIS")
-    app.setApplicationDisplayName("JARVIS")
+    app.setApplicationName("SLIGHTY")
+    app.setApplicationDisplayName("SLIGHTY V0.1.7")
     app.setQuitOnLastWindowClosed(False)
 
     if _single_instance_already_running():
@@ -81,12 +81,12 @@ def main() -> int:
     tray = None
     if QSystemTrayIcon.isSystemTrayAvailable():
         tray = QSystemTrayIcon(win.make_icon(), app)
-        tray.setToolTip("JARVIS — reactor core")
+        tray.setToolTip("SLIGHTY V0.1.7 — AI Orchestrator")
         menu = QMenu()
-        menu.addAction("Show JARVIS", lambda: (win.show(), win.raise_(), win.activateWindow()))
+        menu.addAction("Show SLIGHTY", lambda: (win.show(), win.raise_(), win.activateWindow()))
         menu.addAction("Settings…", lambda: win._button("gear"))
         menu.addSeparator()
-        menu.addAction("Quit JARVIS", app.quit)
+        menu.addAction("Quit SLIGHTY", app.quit)
         tray.setContextMenu(menu)
         tray.activated.connect(
             lambda reason: (win.show(), win.raise_(), win.activateWindow())

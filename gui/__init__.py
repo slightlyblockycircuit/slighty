@@ -1,7 +1,7 @@
-"""The HUD, split out of ui.py in Mark LVII.
+"""The Slighty HUD package.
 
-ui.py is still the entry point and still exports every name it always did,
-so main.py, plugins and anything written against Mark LVI keep working.
+ui.py exposes the main UI entry point and exports HUD components cleanly
+for main.py, plugins, and extensions.
 """
 import os
 

@@ -26,8 +26,8 @@ from core import appidentity, outcome
 #     was never offered a browser tool it could not serve. Deferring the import
 #     without keeping that would declare `browser_control` on a machine that
 #     cannot run it — the model would call it, get an exception, and describe a
-#     page it never opened. Exactly the failure mode this project spent Mark LVI
-#     removing from local engines.
+#     page it never opened. Exactly the failure mode Slighty avoids in local
+#     engines.
 #
 #     So the check stays at module scope and still stops the module loading; it
 #     just asks find_spec instead of executing the package. 1 ms instead of 198,

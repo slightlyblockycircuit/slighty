@@ -1,6 +1,4 @@
-"""gui/hud.py — The centre of the HUD: the avatar or the reactor core, the state line and the waveform.
-
-Split out of ui.py in Mark LVII; behaviour unchanged."""
+"""Slighty V0.1.7 — Reactor canvas, state line, and live waveform."""
 from __future__ import annotations
 
 import json
@@ -35,7 +33,6 @@ from PyQt6.QtWidgets import (
 
 from gui.theme import (
     C,
-    HoloAvatar,
     qcol,
 )
 
@@ -50,7 +47,7 @@ except Exception:      # pragma: no cover — the classic core still draws
 class HudCanvas(QWidget):
     quit_requested = pyqtSignal()      # Ctrl+Left-click on the core
 
-    def __init__(self, face_path: str, assistant_name: str = "J.A.R.V.I.S", parent=None):
+    def __init__(self, face_path: str, assistant_name: str = "SLIGHTY", parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setMinimumSize(300, 300)
@@ -66,14 +63,7 @@ class HudCanvas(QWidget):
         self.screen_active = False   # SLIGHTY is looking at the screen
         self._assistant_name = assistant_name
 
-        # The holographic head that fills the HUD. If it could not be imported
-        # we fall back to the old glowing core so the panel is never empty.
         self._avatar = None
-        if HoloAvatar is not None:
-            try:
-                self._avatar = HoloAvatar()
-            except Exception:
-                self._avatar = None
 
         # The reactor core in three dimensions (gui/reactor.py). The flat ring
         # stack it replaced is kept whole as _paint_core_classic, and it is

@@ -111,7 +111,7 @@ class RoutineEngine:
 
     # ── storage ──────────────────────────────────────────────────────────────
     def _load(self) -> dict:
-        from core.tasks.store import read_json
+        from core.swarm.store import safe_read_json as read_json
         doc = read_json(self.path, None)
         if not isinstance(doc, dict):
             doc = {}
@@ -121,7 +121,7 @@ class RoutineEngine:
         return doc
 
     def _save(self) -> None:
-        from core.tasks.store import write_json
+        from core.swarm.store import atomic_write_json as write_json
         write_json(self.path, self._doc)
 
     @property

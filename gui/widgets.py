@@ -1,6 +1,6 @@
 """gui/widgets.py — Small building blocks of the HUD: metric bars, the activity log, file drop, camera preview.
 
-Split out of ui.py in Mark LVII; behaviour unchanged."""
+Modular HUD widget components for Slighty."""
 from __future__ import annotations
 
 import json
@@ -559,7 +559,7 @@ class _CameraPreview(QWidget):
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-#  Mark LVII building blocks
+#  Slighty HUD building blocks
 # ═════════════════════════════════════════════════════════════════════════════
 # All painted rather than styled: a stylesheet cannot cut a corner or light an
 # edge, and painting reads the palette at paint time, so every one of these
@@ -891,7 +891,7 @@ def paint_icon(p: QPainter, kind: str, r: QRectF, col: QColor) -> None:
         # The universal power glyph: a broken ring with a stem at the top.
         p.drawArc(QRectF(cx - s * 0.78, cy - s * 0.78, s * 1.56, s * 1.56),
                   45 * 16, 270 * 16)
-        p.drawLine(QLineF(cx, cy - s * 1.02), QLineF(cx, cy))
+        p.drawLine(QLineF(cx, cy - s * 1.02, cx, cy))
     elif kind == "sound":
         p.drawPolygon(QPolygonF([QPointF(cx - s * 0.8, cy - s * 0.3), QPointF(cx - s * 0.4, cy - s * 0.3),
                                  QPointF(cx, cy - s * 0.7), QPointF(cx, cy + s * 0.7),

@@ -810,6 +810,22 @@ class PipelineEngine:
         pcm, self._mic, self._mic_bytes = b"".join(self._mic), [], 0
         from . import audio as _a
 
+        # Slighty V0.1.7: optional Voice Lock speaker verification before STT/LLM
+        try:
+            from memory.config_manager import get_voice_lock_enabled, get_voice_lock_sensitivity
+            if get_voice_lock_enabled():
+                from core.voice_auth import get_authenticator
+                auth = get_authenticator()
+                if auth.is_trained():
+                    res = await asyncio.to_thread(
+                        auth.verify, pcm, sample_rate, get_voice_lock_sensitivity()
+                    )
+                    if not res.allowed:
+                        self._log(f"SYS: Voice Lock rejected speaker ({res.score:.0%} < {res.threshold:.0%})")
+                        return ""
+        except Exception:
+            pass
+
         self._timing = {"heard_s": _a.duration_s(pcm, sample_rate)}
         t0 = time.monotonic()
         try:
@@ -1041,7 +1057,7 @@ def _console(text: str) -> None:
     emoji raised UnicodeEncodeError on a non-UTF-8 console - cp1254 on a Turkish
     Windows, cp1251 on a Russian one, cp932 on a Japanese one - and because the
     print sat outside the tool's own try/except it escaped into the receive loop
-    and took the session down. Mark LV fixed that occurrence.
+    and took the session down. Keep console printing ASCII-safe.
 
     The first version of the timing report brought it straight back, with
     box-drawing characters, and made it worse: this print sits INSIDE

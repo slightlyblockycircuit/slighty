@@ -1,17 +1,4 @@
-"""core/routines/desktop.py — routines as the desktop app runs them.
-
-main.py builds a host from its own session (can the assistant speak, how long
-has the user been quiet, how to put words in its mouth) and calls attach().
-The first time, the built-in routines are created from what the app did before
-Mark LVII, so nobody loses a morning briefing to an upgrade:
-
-    opening      the startup briefing — on if the MORNING BRIEF switch was on
-    check-in     the proactive check-in after 15 quiet minutes, at most every 20
-    news-watch   the topic watch, every 30 minutes
-
-They stay routines from then on: switch them off, move the briefing to 08:30,
-change its news topic or the check-in's subjects, by voice or from the panel.
-"""
+"""Slighty V0.1.7 — Desktop routine scheduler integration."""
 from __future__ import annotations
 
 import threading
@@ -104,5 +91,5 @@ class CallbackHost:
         self.prompt, self.builtin, self.log = prompt, builtin, log
 
     def start_task(self, text, agent, minutes, deliver):
-        from core.tasks import desktop as tasks
-        tasks.ensure().start(text, agent=agent, minutes=minutes, deliver=deliver, origin="routine")
+        from core.swarm import desktop as swarm_desktop
+        swarm_desktop.ensure().start(text, agent=agent, minutes=minutes, deliver=deliver, origin="routine")
