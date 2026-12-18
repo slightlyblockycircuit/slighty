@@ -19,9 +19,18 @@ if getattr(sys, "frozen", False):
 else:
     BASE_DIR = Path(__file__).resolve().parent.parent
 
-# App code folders & root files copied when installing into the dedicated app folder.
-_EXCLUDE_TOP = {".git", "__pycache__", ".venv", "venv", "env", "logs", "downloads", "screenshots", "memory", "config", "reports", "launcher"}
+# Folders/files excluded when installing into Program Files\Slighty (never exclude code in memory/ or config/).
+_EXCLUDE_TOP = {".git", "__pycache__", ".venv", "venv", "env", "logs", "downloads", "screenshots", "reports", "launcher"}
 _EXCLUDE_FILES = {"crash_log.txt", "START.bat", "LAUNCH.bat", "SLIGHTY_launch.bat", ".slighty_deps.sha256"}
+_USER_DATA_EXACT = {
+    "config/api_keys.json",
+    "config/config.json",
+    "config/voice_profile.npz",
+    "config/voice_profile.json",
+    "memory/long_term.json",
+    "memory/routines.json",
+}
+_USER_DATA_PREFIXES = ("config/certs/", "config/whatsapp_web/", "memory/tasks/")
 _DEPS_STAMP = ".slighty_deps.sha256"
 
 
@@ -378,10 +387,17 @@ def _copy_app_tree(src: Path, dst: Path) -> int:
                 continue
             target_sub = dst / name
             for sub in item.rglob("*"):
-                if "__pycache__" in sub.parts or sub.suffix in (".pyc", ".pyo", ".onnx"):
+                if "__pycache__" in sub.parts or sub.suffix in (".pyc", ".pyo", ".onnx", ".db", ".sqlite", ".sqlite3", ".log"):
                     continue
                 if sub.is_file():
                     rel = sub.relative_to(item)
+                    rel_top = f"{name}/{rel.as_posix()}".lower()
+                    if rel_top in _USER_DATA_EXACT or any(rel_top.startswith(p) for p in _USER_DATA_PREFIXES):
+                        continue
+                    if rel_top.startswith("config/api_keys.") and rel_top.endswith(".json"):
+                        continue
+                    if rel_top.startswith("config/voice_profile."):
+                        continue
                     dest = target_sub / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(sub, dest)

@@ -54,6 +54,17 @@ try:
             traceback.print_exception(t, v, tb, file=_fh_log)
         except Exception:
             pass
+        if platform.system() == "Windows" and Path(sys.executable).name.lower() == "pythonw.exe":
+            try:
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(
+                    0,
+                    f"Slighty encountered a startup error:\n{t.__name__}: {v}\n\nDetails saved to: {_log_path}",
+                    "Slighty Startup Error",
+                    0x10,
+                )
+            except Exception:
+                pass
         _orig_excepthook(t, v, tb)
 
     sys.excepthook = _crash_hook
