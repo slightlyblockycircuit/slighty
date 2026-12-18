@@ -284,10 +284,15 @@ class UtilityShell(QWidget):
         if self.stack.indexOf(page) < 0:
             self.stack.addWidget(page)
         before = self.frameGeometry() if self.isVisible() else None
-        width = int(width or page.sizeHint().width() or self._OW)
-        height = int(height or page.sizeHint().height() or self._OH)
+        explicit_w = page.width() if page.minimumWidth() == page.maximumWidth() and page.width() > 0 else 0
+        explicit_h = page.height() if page.minimumHeight() == page.maximumHeight() and page.height() > 0 else 0
+        sh = page.sizeHint()
+        width = int(width or max(explicit_w, sh.width()) or self._OW)
+        height = int(height or max(explicit_h, sh.height()) or self._OH)
         width = max(360, width)
-        height = max(420, height)
+        height = max(320, height)
+        if explicit_w or explicit_h:
+            page.setFixedSize(width, height)
         self.setFixedSize(width, height)
         self.stack.setCurrentWidget(page)
         if not self.isVisible():
@@ -762,7 +767,7 @@ class OverlayWindow(QWidget):
         # use the same widget stack and geometry, so the controls always appear
         # where the original menu was.
         self._drawer_host = UtilityShell()
-        self._drawer_host.setFixedSize(440, 508)
+        self._drawer_host.setFixedSize(440, 548)
         self._drawer_host.installEventFilter(self)
         self._panel_hover = {"gear": False, "sliders": False}
         self._icon_hover = {"gear": False, "sliders": False}
@@ -776,7 +781,7 @@ class OverlayWindow(QWidget):
                 for panel in (self._setup_panel, self._controls_panel):
                     if panel is not None:
                         panel.setFixedWidth(440)
-                        panel.setFixedHeight(508)
+                        panel.setFixedHeight(548)
                         panel.installEventFilter(self)
         except Exception:
             self._setup_panel = None
@@ -1472,9 +1477,9 @@ class OverlayWindow(QWidget):
             return
         other = "sliders" if kind == "gear" else "gear"
         self._return_panel = panel
-        host.setFixedSize(440, 508)
+        host.setFixedSize(440, 548)
         host.setGeometry(self._popup_rect(host, host.size()))
-        host.show_page(panel, 440, 508)
+        host.show_page(panel, 440, 548)
         self._hide_popup(other)
 
     # Travel window and hover margin: leaving the settings icon must not slam

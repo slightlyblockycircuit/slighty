@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import threading
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QHBoxLayout,
@@ -31,14 +31,17 @@ class VoiceLockOverlay(HoloPanel):
 
     closed = pyqtSignal()
     lock_changed = pyqtSignal(bool)
-    _OW, _OH = 440, 560
+    _OW, _OH = 480, 540
 
     _level_sig = pyqtSignal(float)
     _step_done_sig = pyqtSignal(int, object)
     _test_done_sig = pyqtSignal(object)
 
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(self._OW, self._OH)
+
     def __init__(self, parent=None):
-        super().__init__("VOICE LOCK", "SPEAKER AUTH", parent=parent, pad=14)
+        super().__init__("VOICE LOCK", "SPEAKER AUTH", parent=parent, pad=12)
         self.setFixedSize(self._OW, self._OH)
         self._auth = get_authenticator()
         self._samples: list[bytes] = []
@@ -50,7 +53,7 @@ class VoiceLockOverlay(HoloPanel):
         self._test_done_sig.connect(self._on_test_done, Qt.ConnectionType.QueuedConnection)
 
         lay = self.body
-        lay.setSpacing(8)
+        lay.setSpacing(6)
 
         desc = QLabel(
             "Train Slighty on your voice so it ignores other speakers, background chatter, or TV audio. "
@@ -96,10 +99,11 @@ class VoiceLockOverlay(HoloPanel):
         # Phrase box for guided enrollment
         self._phrase_lbl = QLabel()
         self._phrase_lbl.setWordWrap(True)
+        self._phrase_lbl.setMinimumHeight(52)
         self._phrase_lbl.setFont(px_font(11, QFont.Weight.DemiBold))
         self._phrase_lbl.setStyleSheet(
             f"color: {C.WHITE}; background: {C.PRI_GHO}; "
-            f"border: 1px solid {C.BORDER_B}; border-radius: 6px; padding: 10px;"
+            f"border: 1px solid {C.BORDER_B}; border-radius: 8px; padding: 8px;"
         )
         lay.addWidget(self._phrase_lbl)
 
@@ -160,7 +164,7 @@ class VoiceLockOverlay(HoloPanel):
         util_row.addWidget(self._clear_btn)
         lay.addLayout(util_row)
 
-        lay.addStretch()
+        lay.addStretch(1)
 
         close_btn = QPushButton("CLOSE")
         close_btn.setFixedHeight(32)
