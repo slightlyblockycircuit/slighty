@@ -1,8 +1,12 @@
-# Slighty V0.2
+# Slighty V0.2.1
 
-An independent, always-listening floating reactor-core AI orchestrator with a **parallel sub-agent swarm**, **3-mode engine setup & Engine & Providers selector** (**Gemini Live**, **Local AI / Ollama**, or **OpenCode**), **speaker verification (Voice Lock)**, **one-click Windows Program Files install & Uninstall**, and **personal-data-preserving GitHub auto-updates**.
+An independent, always-listening floating 3D Reactor Core AI orchestrator with a **parallel sub-agent swarm**, **3-mode engine setup & Engine & Providers selector** (**Gemini Live**, **Local AI / Ollama**, or **OpenCode**), **speaker verification (Voice Lock)**, **native `.exe` Program Files install & Uninstall**, and **personal-data-preserving GitHub auto-updates**.
 
-## What's New in V0.2
+## What's New in V0.2.1
+
+- **Fluid Dynamic 3D Reactor Core (`app/gui/reactor.py`) & Unclipped Voice Lock (`app/gui/voice_trainer.py`)**
+  - Rewrote the 3D Reactor Core from scratch with spring-damper angular momentum, 3 depth-sorted gyroscope plasma rings, standing-wave voice modulation, orbiting photon tracer nodes, and active-only kinetic spectrum flare.
+  - Fixed `UtilityShell.show_page()` & `VoiceLockOverlay` (`480×540`) geometry sizing so all buttons, strictness pills, mic meter, and `CLOSE` fit cleanly with zero clipping.
 
 - **One-Click Windows Program Files Installer & Native `.exe` (`SLIGHTY_Setup.exe`, `app/Slighty.exe`, `launcher/`, `app/`, `licenses/`)**
   - Double-click **`SLIGHTY_Setup.exe`** outside the subfolders (built from Slighty's own small C# bootstrap with zero bundled third-party DLLs) to auto-install Python 3.11+ & dependencies, elevate cleanly via UAC, install into **`C:\Program Files\Slighty\Slighty.exe`**, register in Windows Installed Apps, and create Desktop & Start Menu shortcuts pointing to `Slighty.exe`.

@@ -1,4 +1,4 @@
-"""Slighty V0.2 — Obsidian Prism palette, typography and live theme utilities."""
+"""Slighty V0.2.1 — Obsidian Prism palette, typography and live theme utilities."""
 from __future__ import annotations
 
 import json
@@ -80,8 +80,8 @@ def _read_full_config() -> dict:
 
 # Single source of truth for the release name — the window title, the header
 # badge and the readme must never disagree again.
-APP_VERSION  = "SLIGHTY V0.2"
-APP_PROTOCOL = "V0.2"
+APP_VERSION  = "SLIGHTY V0.2.1"
+APP_PROTOCOL = "V0.2.1"
 
 _DEFAULT_W, _DEFAULT_H = 980, 700
 _MIN_W,     _MIN_H     = 820, 580

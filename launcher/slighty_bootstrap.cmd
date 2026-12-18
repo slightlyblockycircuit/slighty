@@ -16,7 +16,7 @@ if /I "%~4"=="--no-launch" set "NO_LAUNCH=1"
 
 echo.
 echo ======================================================
-echo   Slighty V0.2 - Setup, Program Files Install ^& Launch
+echo   Slighty V0.2.1 - Setup, Program Files Install ^& Launch
 echo ======================================================
 echo.
 
