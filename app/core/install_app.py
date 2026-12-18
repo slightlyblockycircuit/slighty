@@ -141,15 +141,19 @@ def create_desktop_shortcut(app_dir: Path | None = None) -> tuple[bool, str]:
         return False, f"main.py not found in {root}"
 
     targets: list[tuple[Path, str, str, str]] = []
-    pyw = _pythonw_exe()
+    exe_path = root / "Slighty.exe"
+    if exe_path.is_file():
+        launch_target, launch_args = str(exe_path), ""
+    else:
+        launch_target, launch_args = _pythonw_exe(), f'"{launcher}"'
     ico = _icon_path(root)
     desktop_dir = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
     if desktop_dir.is_dir():
-        targets.append((desktop_dir / "Slighty.lnk", pyw, f'"{launcher}"', "Slighty AI Orchestrator"))
+        targets.append((desktop_dir / "Slighty.lnk", launch_target, launch_args, "Slighty AI Orchestrator"))
     start_dir = _start_menu_dir()
     try:
         start_dir.mkdir(parents=True, exist_ok=True)
-        targets.append((start_dir / "Slighty.lnk", pyw, f'"{launcher}"', "Slighty AI Orchestrator"))
+        targets.append((start_dir / "Slighty.lnk", launch_target, launch_args, "Slighty AI Orchestrator"))
         uninst_cmd = root / "Uninstall_Slighty.cmd"
         if uninst_cmd.is_file():
             targets.append((start_dir / "Uninstall Slighty.lnk", "cmd.exe", f'/c ""{uninst_cmd}""', "Uninstall Slighty"))

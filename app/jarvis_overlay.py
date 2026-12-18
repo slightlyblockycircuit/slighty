@@ -1,10 +1,5 @@
 #!/usr/bin/env python
-"""jarvis_overlay.py — start the JARVIS reactor-core desktop overlay.
-
-This is what the JARVIS shortcut points at. It is a real top-level window:
-frameless, translucent and always on top, so it survives minimising every
-other app and can live on the desktop like a Rainmeter skin.
-"""
+"""jarvis_overlay.py — Launch Slighty V0.2 Neural Prism floating desktop overlay."""
 from __future__ import annotations
 
 import os
@@ -18,7 +13,7 @@ os.environ.setdefault("QT_LOGGING_RULES", "qt.multimedia.*=false")
 
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-_SERVER_NAME = "jarvis_overlay_v1"
+_SERVER_NAME = "slighty_overlay_v2"
 
 
 def _single_instance_already_running() -> bool:

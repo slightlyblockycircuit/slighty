@@ -98,7 +98,7 @@ class VoiceLockOverlay(HoloPanel):
         self._phrase_lbl.setWordWrap(True)
         self._phrase_lbl.setFont(px_font(11, QFont.Weight.DemiBold))
         self._phrase_lbl.setStyleSheet(
-            f"color: {C.WHITE}; background: rgba(0, 212, 255, 18); "
+            f"color: {C.WHITE}; background: {C.PRI_GHO}; "
             f"border: 1px solid {C.BORDER_B}; border-radius: 6px; padding: 10px;"
         )
         lay.addWidget(self._phrase_lbl)

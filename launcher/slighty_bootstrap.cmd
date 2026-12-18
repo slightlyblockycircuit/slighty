@@ -6,11 +6,13 @@ if "%APP_DIR%"=="" set "APP_DIR=%~dp0..\app"
 for %%A in ("%APP_DIR%") do set "APP_DIR=%%~fA"
 
 set "IS_ELEVATED=0"
+set "NO_LAUNCH=0"
 set "OWNER_USER=%USERNAME%"
 if /I "%~2"=="--elevated" (
     set "IS_ELEVATED=1"
     if not "%~3"=="" set "OWNER_USER=%~3"
 )
+if /I "%~4"=="--no-launch" set "NO_LAUNCH=1"
 
 echo.
 echo ======================================================
@@ -113,6 +115,7 @@ if "%IS_ELEVATED%"=="1" (
     echo Installation into "%INSTALL_DIR%" finished.
     exit /b 0
 )
+if "%NO_LAUNCH%"=="1" exit /b 0
 
 :launch_app
 set "LAUNCH_DIR=%INSTALL_DIR%"
@@ -120,7 +123,11 @@ if not exist "%LAUNCH_DIR%\main.py" set "LAUNCH_DIR=%APP_DIR%"
 
 echo.
 echo Starting Slighty from "%LAUNCH_DIR%"...
-start "Slighty" /D "%LAUNCH_DIR%" "%PYW_EXE%" "%LAUNCH_DIR%\main.py"
+if exist "%LAUNCH_DIR%\Slighty.exe" (
+    start "Slighty" /D "%LAUNCH_DIR%" "%LAUNCH_DIR%\Slighty.exe"
+) else (
+    start "Slighty" /D "%LAUNCH_DIR%" "%PYW_EXE%" "%LAUNCH_DIR%\main.py"
+)
 if errorlevel 1 (
     echo [ERROR] Failed to start Slighty. Launching with console output for diagnostics...
     "%PY_EXE%" "%LAUNCH_DIR%\main.py"

@@ -1,0 +1,11 @@
+Slighty - an independent local-first desktop AI orchestrator
+This project has been built independently and is not a fork of any other project.
+Copyright (c) 2026 slightlyblockycircuit
+
+Licensed under the Creative Commons Attribution-NonCommercial 4.0
+International License (CC BY-NC 4.0). Commercial use is not permitted.
+Canonical text: https://creativecommons.org/licenses/by-nc/4.0/legalcode
+
+See licenses/THIRD_PARTY_LICENSES.md for third-party dependency attributions
+and why third-party runtime packages are installed from PyPI rather than
+redistributed inside Slighty's Windows .exe wrappers.

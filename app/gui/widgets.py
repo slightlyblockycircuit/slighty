@@ -144,7 +144,7 @@ class LogWidget(QTextEdit):
         self._pos     = 0
         self._tag     = "sys"
         self._fmt     = QTextCharFormat()
-        self._ai_name_lc = "jarvis"   # updated when assistant name changes
+        self._ai_name_lc = "slighty"   # updated when assistant name changes
         self._tmr = QTimer(self)
         self._tmr.timeout.connect(self._step)
         self._sig.connect(self._enqueue)
@@ -233,13 +233,13 @@ class LogWidget(QTextEdit):
             QTimer.singleShot(20, self._next)
 
 _FILE_ICONS = {
-    "image":   ("🖼", "#00d4ff"), "video":   ("🎬", "#ff6b00"),
-    "audio":   ("🎵", "#cc44ff"), "pdf":     ("📄", "#ff4444"),
-    "word":    ("📝", "#4488ff"), "excel":   ("📊", "#44bb44"),
-    "code":    ("💻", "#ffcc00"), "archive": ("📦", "#ff8844"),
-    "pptx":    ("📊", "#ff6622"), "text":    ("📃", "#aaaaaa"),
-    "data":    ("🔧", "#88ddff"), "unknown": ("📎", "#888888"),
-    "folder":  ("📁", "#ffcc00"),
+    "image":   ("🖼", C.PRI), "video":   ("🎬", C.ACC),
+    "audio":   ("🎵", "#c084fc"), "pdf":     ("📄", "#fb7185"),
+    "word":    ("📝", "#60a5fa"), "excel":   ("📊", "#34d399"),
+    "code":    ("💻", "#fbbf24"), "archive": ("📦", "#fb923c"),
+    "pptx":    ("📊", "#f97316"), "text":    ("📃", "#94a3b8"),
+    "data":    ("🔧", "#38bdf8"), "unknown": ("📎", "#64748b"),
+    "folder":  ("📁", "#fbbf24"),
 }
 _EXT_TO_CAT = {
     **dict.fromkeys(["jpg","jpeg","png","gif","webp","bmp","tiff","svg","ico"], "image"),
@@ -368,14 +368,14 @@ class FileDropZone(QWidget):
         chosen = menu.exec(QCursor.pos())
         if chosen is pick_dir:
             path = QFileDialog.getExistingDirectory(
-                self, "Select a project folder for JARVIS", str(Path.home()))
+                self, "Select a project folder for Slighty", str(Path.home()))
             if path:
                 self._set_file(path)
             return
         if chosen is not pick_file:
             return
         path, _ = QFileDialog.getOpenFileName(
-            self, "Select a file for JARVIS", str(Path.home()),
+            self, "Select a file for Slighty", str(Path.home()),
             "All Files (*.*);;"
             "Images (*.jpg *.jpeg *.png *.gif *.webp *.bmp *.svg);;"
             "Documents (*.pdf *.docx *.txt *.md *.pptx);;"
@@ -423,7 +423,7 @@ class _DropCanvas(QWidget):
         pen = QPen(edge, 1, Qt.PenStyle.SolidLine if z._current_file else Qt.PenStyle.DashLine)
         pen.setDashOffset(z._dash_offset)
         p.setPen(pen)
-        p.drawPolygon(chamfer(QRectF(0.5, 0.5, W - 1, H - 1), 7))
+        p.drawRoundedRect(QRectF(0.5, 0.5, W - 1, H - 1), 10, 10)
 
         if z._current_file:
             self._paint_file(p, W, H)
@@ -710,37 +710,22 @@ class RingGauge(QWidget):
         na = self._text in ("N/A", "--")
         col = (blend(C.PRI, 0.5) if na else qcol(C.RED) if self._v > 85
                else qcol(C.ACC) if self._v > 65 else qcol(C.PRI))
-        maj, mnr = [], []
-        for i in range(37):
-            a = math.radians(225 - i * 7.5)
-            ca, sa = math.cos(a), -math.sin(a)
-            if i % 6 == 0:
-                maj.append(QLineF(cx + ca * r * 0.80, cy + sa * r * 0.80, cx + ca * r * 0.98, cy + sa * r * 0.98))
-            else:
-                mnr.append(QLineF(cx + ca * r * 0.90, cy + sa * r * 0.90, cx + ca * r * 0.98, cy + sa * r * 0.98))
-        p.setPen(QPen(blend(C.PRI, 0.40), 1.2))
-        p.drawLines(maj)
-        p.setPen(QPen(blend(C.PRI, 0.16), 1))
-        p.drawLines(mnr)
-        ar = r * 0.70
+        ar = r * 0.78
         box = QRectF(cx - ar, cy - ar, ar * 2, ar * 2)
-        track = QPen(blend(C.PRI, 0.13), 5)
-        track.setCapStyle(Qt.PenCapStyle.FlatCap)
+        track = QPen(blend(C.BORDER_B, 0.55), 5.5)
+        track.setCapStyle(Qt.PenCapStyle.RoundCap)
         p.setPen(track)
         p.drawArc(box, 225 * 16, -270 * 16)
         span = int(-270 * 16 * self._v / 100)
         if span:
-            glow = QPen(with_alpha(col, 0.22), 11)
-            glow.setCapStyle(Qt.PenCapStyle.FlatCap)
+            glow = QPen(with_alpha(col, 0.24), 10)
+            glow.setCapStyle(Qt.PenCapStyle.RoundCap)
             p.setPen(glow)
             p.drawArc(box, 225 * 16, span)
-            arc = QPen(col, 5)
-            arc.setCapStyle(Qt.PenCapStyle.FlatCap)
+            arc = QPen(col, 5.5)
+            arc.setCapStyle(Qt.PenCapStyle.RoundCap)
             p.setPen(arc)
             p.drawArc(box, 225 * 16, span)
-        p.setPen(QPen(blend(C.PRI, 0.25), 1))
-        ir = r * 0.52
-        p.drawEllipse(QRectF(cx - ir, cy - ir, ir * 2, ir * 2))
         p.setFont(px_font(max(10, r * 0.30), QFont.Weight.DemiBold, mono=True))
         p.setPen(QPen(qcol(C.TEXT_DIM) if na else qcol(C.WHITE)))
         p.drawText(QRectF(cx - r, cy - r * 0.24, r * 2, r * 0.46), Qt.AlignmentFlag.AlignCenter, self._text)
@@ -956,7 +941,7 @@ class IconButton(QPushButton):
         hot = self.underMouse() or self.isChecked() or self.isDown()
         p.setBrush(QBrush(blend(col, 0.20 if self.isDown() else 0.15 if hot else 0.06)))
         p.setPen(QPen(blend(col, 0.8 if hot else 0.42), 1))
-        p.drawPolygon(chamfer(QRectF(0.5, 0.5, W - 1, H - 1), 6))
+        p.drawRoundedRect(QRectF(0.5, 0.5, W - 1, H - 1), 9, 9)
         if self._compact:
             paint_icon(p, self._kind, QRectF(W * 0.26, H * 0.26, W * 0.48, H * 0.48), col)
         else:
@@ -970,7 +955,7 @@ class IconButton(QPushButton):
 
 
 class ArcLogo(QWidget):
-    """The small arc-reactor mark at the left of the header."""
+    """Slighty Neural Prism Orb emblem."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -981,24 +966,24 @@ class ArcLogo(QWidget):
         if not p.isActive():
             return
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        cx = cy = 17
-        g = QRadialGradient(cx, cy, 16)
-        g.setColorAt(0, with_alpha(C.PRI, 0.55))
-        g.setColorAt(1, with_alpha(C.PRI, 0.0))
+        cx = cy = 17.0
+        g = QRadialGradient(cx - 2, cy - 2, 16)
+        g.setColorAt(0.0, qcol(C.WHITE))
+        g.setColorAt(0.45, qcol(C.PRI))
+        g.setColorAt(1.0, with_alpha(C.PRI_DIM, 0.0))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QBrush(g))
-        p.drawEllipse(QPointF(cx, cy), 16, 16)
+        p.drawEllipse(QPointF(cx, cy), 14, 14)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(qcol(C.PRI), 1.6))
-        p.drawEllipse(QPointF(cx, cy), 13, 13)
-        p.setPen(QPen(blend(C.PRI, 0.7), 2.2))
-        for i in range(10):
-            a = math.radians(i * 36 + 90)
-            p.drawLine(QLineF(cx + math.cos(a) * 7.5, cy + math.sin(a) * 7.5,
-                              cx + math.cos(a) * 10.5, cy + math.sin(a) * 10.5))
-        p.setBrush(QBrush(qcol(C.WHITE)))
-        p.setPen(QPen(qcol(C.PRI), 1))
-        p.drawEllipse(QPointF(cx, cy), 4, 4)
+        p.setPen(QPen(with_alpha(C.GREEN, 0.85), 1.5))
+        p.save()
+        p.translate(cx, cy)
+        p.rotate(-28)
+        p.drawEllipse(QPointF(0, 0), 13.5, 6.0)
+        p.rotate(56)
+        p.setPen(QPen(with_alpha(C.PRI, 0.9), 1.4))
+        p.drawEllipse(QPointF(0, 0), 13.5, 6.0)
+        p.restore()
         p.end()
 
 
@@ -1026,9 +1011,9 @@ class StateChip(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         W, H = self.width(), self.height()
         col = qcol(getattr(C, self._COLOURS.get(self._state, "PRI")))
-        p.setBrush(QBrush(blend(col, 0.10)))
+        p.setBrush(QBrush(blend(col, 0.12)))
         p.setPen(QPen(blend(col, 0.55), 1))
-        p.drawPolygon(chamfer(QRectF(0.5, 0.5, W - 1, H - 1), 9, ("tl", "tr", "br", "bl")))
+        p.drawRoundedRect(QRectF(0.5, 0.5, W - 1, H - 1), H / 2.0, H / 2.0)
         g = QRadialGradient(22, H / 2, 10)
         g.setColorAt(0, with_alpha(col, 0.9))
         g.setColorAt(1, with_alpha(col, 0.0))
@@ -1150,7 +1135,7 @@ class CommandFrame(QWidget):
         focus = fw is not None and self.isAncestorOf(fw)
         p.setBrush(QBrush(blend(C.PRI, 0.10 if focus else 0.06)))
         p.setPen(QPen(blend(C.PRI, 0.95 if focus else 0.5), 1))
-        p.drawPolygon(chamfer(QRectF(0.5, 0.5, W - 1, H - 1), 8))
+        p.drawRoundedRect(QRectF(0.5, 0.5, W - 1, H - 1), 12, 12)
         p.end()
 
 

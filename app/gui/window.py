@@ -809,11 +809,11 @@ class MainWindow(QMainWindow):
         except ImportError:
             return False
 
-        CYAN   = (0, 212, 255)
-        DIM    = (0, 100, 140)
-        DARK   = (0, 6, 10)
-        GLOW   = (0, 160, 200)
-        WHITE  = (220, 240, 255)
+        CYAN   = (139, 124, 255)
+        DIM    = (99, 85, 199)
+        DARK   = (10, 12, 18)
+        GLOW   = (46, 230, 166)
+        WHITE  = (244, 247, 255)
 
         def _render(sz: int) -> PIL.Image.Image:
             S  = sz * 4                     # draw at 4× then downscale

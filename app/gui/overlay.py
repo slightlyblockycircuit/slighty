@@ -1,4 +1,4 @@
-"""gui/overlay.py — JARVIS reactor-core desktop overlay.
+"""gui/overlay.py — Slighty V0.2 Neural Prism floating desktop overlay.
 
 A Rainmeter-style top-level overlay: frameless, translucent, always on top.
 It owns its own window, so it stays on the desktop even when the old JARVIS
@@ -68,14 +68,14 @@ from PyQt6.QtWidgets import (
 try:
     from gui.theme import C, qcol
 except Exception:
-    class C:  # standalone fallback — the JARVIS palette
-        BG, PANEL, PANEL2 = "#00060a", "#010d14", "#010f18"
-        BORDER, BORDER_B, BORDER_A = "#0d3347", "#1a5c7a", "#0f4060"
-        PRI, PRI_DIM, PRI_GHO = "#00d4ff", "#007a99", "#001f2e"
-        ACC, ACC2, GREEN = "#ff6b00", "#ffcc00", "#00ff88"
-        RED, MUTED_C = "#ff3355", "#ff3366"
-        TEXT, TEXT_DIM, TEXT_MED = "#8ffcff", "#3a8a9a", "#5ab8cc"
-        WHITE, DARK, BAR_BG = "#d8f8ff", "#000d14", "#011520"
+    class C:  # standalone fallback — Slighty V0.2 Obsidian Prism palette
+        BG, PANEL, PANEL2 = "#0a0c12", "#111520", "#171d2c"
+        BORDER, BORDER_B, BORDER_A = "#242c3f", "#3d4d6e", "#2e3952"
+        PRI, PRI_DIM, PRI_GHO = "#8b7cff", "#6355c7", "#1c1938"
+        ACC, ACC2, GREEN = "#ff9f43", "#ffd166", "#2ee6a6"
+        RED, MUTED_C = "#ff5c7c", "#ff5c7c"
+        TEXT, TEXT_DIM, TEXT_MED = "#dce3f5", "#637091", "#9aa7c7"
+        WHITE, DARK, BAR_BG = "#f4f7ff", "#07090e", "#141926"
 
     def qcol(hex_value: str, alpha: int = 255) -> QColor:
         c = QColor(hex_value)
@@ -600,22 +600,22 @@ class OverlayWindow(QWidget):
         self._chat = QTextBrowser(self)
         self._chat.setFrameShape(QTextBrowser.Shape.NoFrame)
         self._chat.setStyleSheet(
-            """
-            QTextBrowser {
+            f"""
+            QTextBrowser {{
                 background: transparent; border: none; padding: 0px;
-                color: #8ffcff; font-family: 'Segoe UI'; font-size: 13px;
-                selection-background-color: rgba(0,212,255,80);
-            }
-            QScrollBar:vertical { background: transparent; width: 6px; margin: 0; }
-            QScrollBar::handle:vertical {
-                background: rgba(0,212,255,80); border-radius: 3px; min-height: 24px;
-            }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+                color: {C.TEXT}; font-family: 'Segoe UI Variable Text', 'Segoe UI'; font-size: 13px;
+                selection-background-color: {C.PRI_GHO};
+            }}
+            QScrollBar:vertical {{ background: transparent; width: 6px; margin: 0; }}
+            QScrollBar::handle:vertical {{
+                background: {C.BORDER_B}; border-radius: 3px; min-height: 24px;
+            }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
                 height: 0px; background: transparent;
-            }
-            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+            }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
                 background: transparent;
-            }
+            }}
             """
         )
         self._chat.setHtml("")
@@ -2137,8 +2137,9 @@ class OverlayWindow(QWidget):
                     )
                     body = " ".join(safe)
             parts.append(
-                f"<div style='margin:8px 18px 10px 0; padding:8px 12px; border-radius:10px; "
-                f"background:rgba(16, 30, 48, 0.72); "
+                f"<div style='margin:8px 18px 10px 0; padding:9px 13px; border-radius:12px; "
+                f"background:rgba(23, 29, 44, 0.85); "
+                f"border:1px solid rgba(148, 163, 184, 0.14); "
                 f"border-left:3px solid #{C.PRI.lstrip('#')};'>"
                 f"<div style='color:#{C.PRI.lstrip('#')}; font-weight:700; font-size:9px; "
                 f"letter-spacing:1.1px; margin-bottom:2px;'>{html.escape(self._assistant_label)}</div>"
@@ -2184,7 +2185,7 @@ class OverlayWindow(QWidget):
             or self._level > 0.03
             or self._level_target > 0.03
         )
-        want_ms = 16 if active_anim else 80
+        want_ms = 24 if active_anim else 110
         if self._tick.interval() != want_ms:
             self._tick.setInterval(want_ms)
 
@@ -2285,104 +2286,38 @@ class OverlayWindow(QWidget):
             )
     def _paint_reactor(self, p: QPainter, cx: float, cy: float, radius: float,
                        detail: bool = True) -> None:
-        lvl = self._level
-        width = self._width
-        accent = _accent(lvl, width)
-        glow_c = QColor(accent)
+        lvl = max(0.0, min(1.0, self._level))
+        main_c, acc_c = self._core_colours()
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        # outer glow — tight, so the window stays see-through around the ring
-        grad = QRadialGradient(QPointF(cx, cy), radius * 1.16)
-        grad.setColorAt(0.0, QColor(glow_c.red(), glow_c.green(), glow_c.blue(),
-                                    int(34 + 58 * lvl)))
-        grad.setColorAt(0.62, QColor(glow_c.red(), glow_c.green(), glow_c.blue(),
-                                     int(10 + 24 * lvl)))
-        grad.setColorAt(1.0, QColor(0, 0, 0, 0))
+        aura = QRadialGradient(QPointF(cx, cy), radius * 1.24)
+        aura.setColorAt(0.0, QColor(main_c.red(), main_c.green(), main_c.blue(), int(42 + 64 * lvl)))
+        aura.setColorAt(0.55, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), int(14 + 28 * lvl)))
+        aura.setColorAt(1.0, QColor(0, 0, 0, 0))
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QBrush(grad))
-        p.drawEllipse(QPointF(cx, cy), radius * 1.16, radius * 1.16)
+        p.setBrush(QBrush(aura))
+        p.drawEllipse(QPointF(cx, cy), radius * 1.24, radius * 1.24)
 
-        # segmented outer ring — five arcs with wide gaps
-        ring_r = radius * 0.94
-        gap = 30.0 + 16.0 * abs(width) + 12.0 * lvl
-        pen = QPen(accent)
-        pen.setWidthF(max(2.0, radius * 0.095))
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        p.setPen(pen)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        rect = QRectF(cx - ring_r, cy - ring_r, ring_r * 2, ring_r * 2)
-        for i in range(5):
-            start = self._spin + i * 72.0 + 8.0
-            span = max(10.0, 72.0 - gap)
-            p.drawArc(rect, int(start * 16), int(span * 16))
+        for tilt, col in ((math.degrees(self._spin * 0.45), main_c), (-math.degrees(self._spin * 0.35) + 55.0, acc_c)):
+            p.save()
+            p.translate(cx, cy)
+            p.rotate(tilt)
+            pen = QPen(QColor(col.red(), col.green(), col.blue(), 190), max(1.3, radius * 0.055))
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(QPointF(0.0, 0.0), radius * 0.92, radius * 0.42)
+            p.restore()
 
-        # a thin counter-rotating halo just outside the ring
-        hpen = QPen(QColor(accent.red(), accent.green(), accent.blue(), 120))
-        hpen.setWidthF(1.0)
-        p.setPen(hpen)
-        hr = radius * 1.03
-        p.drawArc(QRectF(cx - hr, cy - hr, hr * 2, hr * 2),
-                  int((-self._spin * 0.4) * 16), int(250 * 16))
-
-        # tick marks — "frequency" teeth between the rings
-        if detail:
-            n = 20
-            tpen = QPen(QColor(accent.red(), accent.green(), accent.blue(), 165))
-            tpen.setWidthF(max(1.0, radius * 0.028))
-            p.setPen(tpen)
-            for i in range(n):
-                a = math.radians(-self._spin * 0.6 + i * (360.0 / n))
-                wob = 0.5 + 0.5 * math.sin(self._breath * 2 + i * 0.9)
-                length = radius * (0.05 + 0.10 * lvl * wob)
-                r0 = radius * 0.74
-                r1 = r0 + length
-                p.drawLine(
-                    QPointF(cx + math.cos(a) * r0, cy + math.sin(a) * r0),
-                    QPointF(cx + math.cos(a) * r1, cy + math.sin(a) * r1),
-                )
-
-        # inner ring (three arcs, counter-rotating)
-        ir = radius * 0.62
-        ipen = QPen(QColor(255, 240, 190, 225))
-        ipen.setWidthF(max(1.4, radius * 0.045))
-        ipen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        p.setPen(ipen)
-        irect = QRectF(cx - ir, cy - ir, ir * 2, ir * 2)
-        for i in range(3):
-            start = -self._spin * 1.6 + i * 120.0 + 25.0
-            p.drawArc(irect, int(start * 16), int(64 * 16))
-
-        # sphere
-        core_r = radius * 0.40
-        sphere = QRadialGradient(
-            QPointF(cx - core_r * 0.30, cy - core_r * 0.34), core_r * 1.7
-        )
-        sphere.setColorAt(0.0, QColor(255, 244, 198, 250))
-        sphere.setColorAt(0.42, QColor(accent.red(), accent.green(), accent.blue(), 245))
-        edge = accent.darker(150)
-        sphere.setColorAt(1.0, QColor(edge.red(), edge.green(), edge.blue(), 230))
+        core_r = radius * (0.46 + 0.07 * lvl)
+        sphere = QRadialGradient(QPointF(cx - core_r * 0.26, cy - core_r * 0.28), core_r * 1.55)
+        sphere.setColorAt(0.0, QColor(244, 247, 255, 245))
+        sphere.setColorAt(0.45, QColor(main_c.red(), main_c.green(), main_c.blue(), 235))
+        sphere.setColorAt(1.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 210))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QBrush(sphere))
         p.drawEllipse(QPointF(cx, cy), core_r, core_r)
-
-        # hot centre
-        centre = QRadialGradient(QPointF(cx, cy), core_r * 0.85)
-        centre.setColorAt(0.0, QColor(255, 255, 246, 250))
-        centre.setColorAt(0.35, QColor(255, 238, 180, 215))
-        centre.setColorAt(1.0, QColor(255, 215, 0, 0))
-        p.setBrush(QBrush(centre))
-        p.drawEllipse(QPointF(cx, cy), core_r * 0.85, core_r * 0.85)
-
-        # speech pulse ring
-        if self._pulse_active and self._state != "expanded":
-            t = (self._pulse / (2 * math.pi))
-            pr = radius * (1.02 + 0.55 * t)
-            pc = QColor(255, 244, 190)
-            pc.setAlpha(int(150 * (1.0 - t)))
-            ppen = QPen(pc)
-            ppen.setWidthF(1.8)
-            p.setPen(ppen)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawEllipse(QPointF(cx, cy), pr, pr)
+        p.restore()
 
     def _paint_glass(self, p: QPainter) -> None:
         w, h = self.width(), self.height()
@@ -2457,12 +2392,12 @@ class OverlayWindow(QWidget):
             ("CAM", self._cam_active, ACC2, TEXT_DIM),
             ("SCR", self._screen_active, ACC, TEXT_DIM),
         )
-        f = QFont("Bahnschrift", 7)
+        f = QFont("Segoe UI Variable Text", 8)
         f.setWeight(QFont.Weight.DemiBold)
-        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.2)
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.8)
         p.setFont(f)
         for i, (label, on, lit, dim) in enumerate(dots):
-            x = 24.0 + i * 38.0
+            x = 24.0 + i * 40.0
             y = 14.0
             col = lit if on else dim
             p.setPen(Qt.PenStyle.NoPen)
@@ -2474,12 +2409,12 @@ class OverlayWindow(QWidget):
                        label)
 
         # title
-        p.setPen(tinted(PRI, 0.95))
-        f = QFont("Bahnschrift", 14)
+        p.setPen(tinted(WHITE, 0.96))
+        f = QFont("Segoe UI Variable Text", 14)
         f.setWeight(QFont.Weight.DemiBold)
-        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3.0)
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.8)
         p.setFont(f)
-        p.drawText(24, 34, self._assistant_label)
+        p.drawText(24, 36, self._assistant_label)
 
         # full reactor model in the header, projected with its base platform.
         # Pulled up: the header band is short now, so the core sits high
@@ -2534,7 +2469,8 @@ class OverlayWindow(QWidget):
         # expanded fade glow along the border
         if 0.0 < self._exp_t < 1.0:
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(0, 212, 255, int(28 * (1.0 - self._exp_t))))
+            gc = qcol(C.PRI, int(28 * (1.0 - self._exp_t)))
+            p.setBrush(gc)
             p.drawRoundedRect(QRectF(1, 1, self.width() - 2, self.height() - 2), 26, 26)
 
         p.end()
@@ -2589,17 +2525,17 @@ class OverlayWindow(QWidget):
         p = QPainter(pm)
         if p.isActive():
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            g = QRadialGradient(QPointF(size / 2, size / 2), size / 2)
-            g.setColorAt(0.0, QColor(216, 248, 255))
-            g.setColorAt(0.45, QColor(0, 212, 255))
-            g.setColorAt(1.0, QColor(0, 122, 153))
+            g = QRadialGradient(QPointF(size * 0.42, size * 0.40), size * 0.55)
+            g.setColorAt(0.0, qcol(C.WHITE))
+            g.setColorAt(0.45, qcol(C.PRI))
+            g.setColorAt(1.0, qcol(C.PRI_DIM))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QBrush(g))
-            p.drawEllipse(QPointF(size / 2, size / 2), size * 0.40, size * 0.40)
-            pen = QPen(QColor(0, 212, 255, 220))
-            pen.setWidthF(2.2)
+            p.drawEllipse(QPointF(size / 2, size / 2), size * 0.39, size * 0.39)
+            pen = QPen(qcol(C.GREEN, 210))
+            pen.setWidthF(2.0)
             p.setPen(pen)
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawEllipse(QPointF(size / 2, size / 2), size * 0.46, size * 0.46)
+            p.drawEllipse(QPointF(size / 2, size / 2), size * 0.45, size * 0.45)
             p.end()
         return QIcon(pm)

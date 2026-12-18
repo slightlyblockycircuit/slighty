@@ -270,7 +270,7 @@ class SetupOverlay(QWidget):
         self._import_old_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._import_old_btn.setStyleSheet(f"""
             QPushButton {{
-                background: rgba(0, 212, 255, 22); color: {C.PRI};
+                background: {C.PRI_GHO}; color: {C.PRI};
                 border: 1px solid {C.BORDER_B}; border-radius: 4px;
             }}
             QPushButton:hover {{ background: {C.PRI_GHO}; color: {C.WHITE}; }}
@@ -548,7 +548,7 @@ class HueWheel(QWidget):
         ang = self._hue * 2 * math.pi
         hx  = center.x() + r * math.cos(ang)
         hy  = center.y() - r * math.sin(ang)
-        p.setPen(QPen(QColor("#00060a"), 2))
+        p.setPen(QPen(QColor(C.BG), 2))
         p.setBrush(QBrush(QColor("#ffffff")))
         p.drawEllipse(QPointF(hx, hy), 7.5, 7.5)
         p.end()
@@ -601,7 +601,7 @@ class CustomizeOverlay(HoloPanel):
         # a restrained accent that follows the selected UI colour.
         self.body.setSpacing(10)
         self._fs = (
-            f"QLineEdit {{ background: rgba(0, 212, 255, 0.055); "
+            f"QLineEdit {{ background: {C.DARK}; "
             f"color: #d8f8ff; border: 1px solid {C.BORDER_A}; "
             f"border-left: 3px solid {C.PRI_DIM}; border-radius: 0px; "
             f"padding: 6px 10px; selection-background-color: {C.PRI_GHO}; }}"
@@ -688,7 +688,7 @@ class CustomizeOverlay(HoloPanel):
             f"QFrame {{ background: {self._sel_color}; border: 1px solid {C.BORDER_B}; }}")
         side.addWidget(self._swatch)
         self._hex_input = QLineEdit(self._sel_color)
-        self._hex_input.setPlaceholderText("#00d4ff")
+        self._hex_input.setPlaceholderText("#8b7cff")
         self._hex_input.setFixedHeight(32)
         self._hex_input.setFont(px_font(11, mono=True))
         self._hex_input.setStyleSheet(self._fs)

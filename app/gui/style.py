@@ -1,33 +1,18 @@
-"""gui/style.py — the Slighty visual look: type, colour mixing, shapes, button styles.
-
-Everything visual that more than one panel needs lives here, so the HUD has
-one voice instead of forty slightly different ones.
-
-Type. No font files ship with the app, and none are downloaded: each role
-names a list of families and Qt takes the first one the system has. Windows
-has Bahnschrift, a DIN-style face that suits a HUD; macOS and Linux fall
-through to their own sans. Numbers use a monospace so they do not jitter
-while they change.
-
-Colour. Stylesheets only ever use the palette's own hex values, because the
-live re-theme (theme.retheme_all_widgets) works by replacing those exact
-strings. Anything mixed or translucent is painted, and painting reads the
-palette at paint time, so it re-themes for free.
-"""
+"""gui/style.py — Slighty V0.2 Obsidian Prism glass typography, colour mixing & styles."""
 from __future__ import annotations
 
 from PyQt6.QtCore import QPointF, QRectF
-from PyQt6.QtGui import QColor, QFont, QPolygonF
+from PyQt6.QtGui import QColor, QFont, QPainterPath, QPolygonF
 
 from gui.theme import C
 
-DISPLAY_FAMILIES = ["Segoe UI Variable Text", "Segoe UI", "Bahnschrift", "SF Pro Display", "Helvetica Neue",
+DISPLAY_FAMILIES = ["Segoe UI Variable Text", "Segoe UI", "Inter", "SF Pro Text", "Helvetica Neue",
                     "Noto Sans", "DejaVu Sans"]
-MONO_FAMILIES = ["Cascadia Mono", "Consolas", "SF Mono", "Menlo", "DejaVu Sans Mono",
+MONO_FAMILIES = ["Cascadia Code", "Cascadia Mono", "Consolas", "SF Mono", "Menlo", "DejaVu Sans Mono",
                  "Courier New"]
-DISPLAY_CSS = ("'Bahnschrift', 'Segoe UI', 'SF Pro Display', 'Helvetica Neue', "
+DISPLAY_CSS = ("'Segoe UI Variable Text', 'Segoe UI', 'Inter', 'SF Pro Text', 'Helvetica Neue', "
                "'Noto Sans', 'DejaVu Sans', sans-serif")
-MONO_CSS = "'Cascadia Mono', 'Consolas', 'SF Mono', 'Menlo', 'DejaVu Sans Mono', monospace"
+MONO_CSS = "'Cascadia Code', 'Cascadia Mono', 'Consolas', 'SF Mono', 'Menlo', monospace"
 
 
 def _apply_weight(f: QFont, weight) -> None:
@@ -91,46 +76,39 @@ def with_alpha(col, a: float) -> QColor:
 
 
 def chamfer(r: QRectF, cut: float, corners=("tl", "br")) -> QPolygonF:
-    """A rectangle with the named corners cut at 45° — the HUD's panel shape."""
-    x0, y0, x1, y1 = r.left(), r.top(), r.right(), r.bottom()
-    pts = [QPointF(x0 + cut, y0)] if "tl" in corners else [QPointF(x0, y0)]
-    pts += ([QPointF(x1 - cut, y0), QPointF(x1, y0 + cut)] if "tr" in corners
-            else [QPointF(x1, y0)])
-    pts += ([QPointF(x1, y1 - cut), QPointF(x1 - cut, y1)] if "br" in corners
-            else [QPointF(x1, y1)])
-    pts += ([QPointF(x0 + cut, y1), QPointF(x0, y1 - cut)] if "bl" in corners
-            else [QPointF(x0, y1)])
-    if "tl" in corners:
-        pts.append(QPointF(x0, y0 + cut))
-    return QPolygonF(pts)
+    """Smooth rounded-glass polygon helper (replaces legacy 45-degree HUD cuts)."""
+    rad = max(4.0, min(14.0, float(cut) * 1.35))
+    path = QPainterPath()
+    path.addRoundedRect(r, rad, rad)
+    return path.toFillPolygon()
 
 
 def btn_css(kind: str = "dim", align: str = "left") -> str:
-    """Modern glass button stylesheet (shared across all panels)."""
-    pad = "padding: 0 12px;" if align == "left" else "padding: 0 8px;"
-    base = f"text-align: {align}; {pad} border-radius: 8px;"
+    """Obsidian Prism rounded glass button stylesheet."""
+    pad = "padding: 0 13px;" if align == "left" else "padding: 0 10px;"
+    base = f"text-align: {align}; {pad} border-radius: 10px;"
     if kind == "primary":
         return f"""
             QPushButton {{ background: {C.PRI_GHO}; color: {C.WHITE};
-                border: 1px solid {C.PRI_DIM}; border-left: 3px solid {C.PRI}; {base} }}
-            QPushButton:hover {{ background: rgba(0, 212, 255, 0.18); border-color: {C.PRI}; color: {C.WHITE}; }}
+                border: 1px solid {C.PRI_DIM}; {base} }}
+            QPushButton:hover {{ background: {C.PANEL2}; border-color: {C.PRI}; color: {C.WHITE}; }}
             QPushButton:disabled {{ color: {C.TEXT_DIM}; border-color: {C.BORDER}; background: {C.PANEL}; }}"""
     if kind == "on":
         return f"""
-            QPushButton {{ background: rgba(18, 138, 82, 0.22); color: {C.GREEN};
-                border: 1px solid {C.GREEN_D}; border-left: 3px solid {C.GREEN}; {base} }}
-            QPushButton:hover {{ background: rgba(34, 229, 138, 0.26); border-color: {C.GREEN}; color: {C.WHITE}; }}
+            QPushButton {{ background: rgba(21, 128, 91, 0.24); color: {C.GREEN};
+                border: 1px solid {C.GREEN_D}; {base} }}
+            QPushButton:hover {{ background: rgba(46, 230, 166, 0.26); border-color: {C.GREEN}; color: {C.WHITE}; }}
             QPushButton:disabled {{ color: {C.TEXT_DIM}; border-color: {C.BORDER}; background: {C.PANEL}; }}"""
     if kind == "choice":
         return f"""
             QPushButton {{ background: {C.PANEL2}; color: {C.PRI};
-                border: 1px solid {C.BORDER_A}; border-left: 3px solid {C.PRI_DIM}; {base} }}
-            QPushButton:hover {{ color: {C.WHITE}; border-color: {C.BORDER_B}; }}"""
+                border: 1px solid {C.BORDER_A}; {base} }}
+            QPushButton:hover {{ color: {C.WHITE}; border-color: {C.PRI}; }}"""
     # "dim" and "off"
     return f"""
         QPushButton {{ background: {C.PANEL}; color: {C.WHITE if kind == 'dim' else C.TEXT_DIM};
             border: 1px solid {C.BORDER}; {base} }}
-        QPushButton:hover {{ background: {C.PANEL2}; color: {C.PRI}; border-color: {C.BORDER_B}; }}
+        QPushButton:hover {{ background: {C.PANEL2}; color: {C.WHITE}; border-color: {C.BORDER_B}; }}
         QPushButton:disabled {{ color: {C.TEXT_DIM}; border-color: {C.BORDER}; }}"""
 
 
@@ -140,8 +118,8 @@ def input_css(border: str | None = None, focus: str | None = None, bg: str | Non
             background: {bg or C.DARK};
             color: {fg or C.WHITE};
             border: 1px solid {border or C.BORDER};
-            border-radius: 7px;
-            padding: 5px 10px;
+            border-radius: 10px;
+            padding: 6px 12px;
             selection-background-color: {C.PRI_GHO};
         }}
         QLineEdit:focus {{ border: 1px solid {focus or C.PRI}; }}"""
@@ -153,15 +131,16 @@ def combo_css(border: str | None = None, bg: str | None = None, fg: str | None =
             background: {bg or C.DARK};
             color: {fg or C.WHITE};
             border: 1px solid {border or C.BORDER};
-            border-radius: 7px;
-            padding: 4px 10px;
+            border-radius: 10px;
+            padding: 5px 12px;
         }}
         QComboBox:hover {{ border-color: {C.BORDER_B}; }}
-        QComboBox::drop-down {{ border: none; width: 20px; }}
+        QComboBox::drop-down {{ border: none; width: 22px; }}
         QComboBox QAbstractItemView {{
             background: {bg or C.PANEL};
             color: {fg or C.WHITE};
             border: 1px solid {C.BORDER_B};
+            border-radius: 8px;
             selection-background-color: {sel_bg or C.PRI_GHO};
             padding: 4px;
         }}"""

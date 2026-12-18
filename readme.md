@@ -4,8 +4,12 @@ An independent, always-listening floating reactor-core AI orchestrator with a **
 
 ## What's New in V0.2
 
-- **One-Click Windows Installer & Clean Folder Structure (`SLIGHTY_launch.bat`, `launcher/`, `app/`)**
-  - Double-click **`SLIGHTY_launch.bat`** outside the `launcher/` and `app/` subfolders to auto-install Python 3.11+ (via `winget` if absent) and dependencies, elevate cleanly via UAC, install Slighty into **`C:\Program Files\Slighty`**, register in Windows Installed Apps, and create Desktop & Start Menu shortcuts.
+- **One-Click Windows Program Files Installer & Native `.exe` (`SLIGHTY_Setup.exe`, `app/Slighty.exe`, `launcher/`, `app/`, `licenses/`)**
+  - Double-click **`SLIGHTY_Setup.exe`** outside the subfolders (built from Slighty's own small C# bootstrap with zero bundled third-party DLLs) to auto-install Python 3.11+ & dependencies, elevate cleanly via UAC, install into **`C:\Program Files\Slighty\Slighty.exe`**, register in Windows Installed Apps, and create Desktop & Start Menu shortcuts pointing to `Slighty.exe`.
+- **Separated Third-Party License Notices (`licenses/`)**
+  - All license texts and third-party PyPI package attributions live cleanly in `licenses/` (`licenses/THIRD_PARTY_LICENSES.md`), while dependencies are installed dynamically on the user's machine rather than redistributed inside Slighty `.exe` binaries.
+- **Complete Slighty V0.2 "Obsidian Prism" UI Overhaul (`app/gui/`)**
+  - Replaced legacy cyan/HUD fork styling, octagonal chamfer borders, workshop grid, and arc-reactor rings with Slighty's original Obsidian Prism frosted glass palette (`#8b7cff` / `#2ee6a6`), fluid Neural Prism Orb (`app/gui/reactor.py`), rounded glass controls, and throttled idle animations.
 - **Built-in Uninstaller (`app/gui/uninstall_panel.py`, `app/core/install_app.py`)**
   - Dedicated **`UNINSTALL SLIGHTY`** button in Settings, plus Start Menu (`Uninstall Slighty`) and Windows **Installed Apps → Uninstall**, with optional automatic backup of personal memories, API keys, and Voice Lock profile to `Documents\Slighty Backup`.
 - **Non-Destructive Older Memory Importer (`app/gui/import_panel.py`)**
@@ -36,18 +40,19 @@ An independent, always-listening floating reactor-core AI orchestrator with a **
 
 ## Quick Start (Windows)
 
-Double-click **`SLIGHTY_launch.bat`** (or run it from terminal). It behaves like a standard Windows installer:
+Double-click **`SLIGHTY_Setup.exe`** (or **`SLIGHTY_launch.bat`** as script fallback). It behaves like a standard Windows installer:
 1. Checks for Python 3.11+ (installing via `winget` automatically if needed)
 2. Requests Administrator approval (UAC) when installing into **`C:\Program Files\Slighty`**
-3. Installs all required dependencies (cached automatically via requirements hash)
-4. Registers Slighty in **Windows Installed Apps** (with a standard **Uninstall** button), creates **`Desktop\Slighty.lnk`**, Start Menu shortcuts (`Slighty` + `Uninstall Slighty`), and adds an in-app **`UNINSTALL SLIGHTY`** button in Settings
-5. Launches the Slighty floating reactor core from `C:\Program Files\Slighty`
+3. Installs all required dependencies from PyPI (cached automatically via requirements hash)
+4. Registers Slighty in **Windows Installed Apps** (with a standard **Uninstall** button), creates **`Desktop\Slighty.lnk`** pointing to `C:\Program Files\Slighty\Slighty.exe`, adds Start Menu shortcuts (`Slighty` + `Uninstall Slighty`), and adds an in-app **`UNINSTALL SLIGHTY`** button in Settings
+5. Launches Slighty's floating Neural Prism Orb from `C:\Program Files\Slighty`
 
 ## Project Structure
 
-- `SLIGHTY_launch.bat` — Single-click installer & launcher outside the sub-folders
-- `launcher/` — Bootstrap & Windows installation scripts (`launcher/slighty_bootstrap.cmd`)
-- `app/` — Full Slighty application source (`main.py`, `core/`, `gui/`, `providers/`, `agents/`, `plugins/`, `requirements.txt`, `setup.py`)
+- `SLIGHTY_Setup.exe` / `SLIGHTY_launch.bat` — Single-click native Windows `.exe` installer & fallback script outside the subfolders
+- `launcher/` — Native C# launcher/setup source (`SlightySetup.cs`, `SlightyLauncher.cs`, `build_exes.cmd`) & bootstrap (`slighty_bootstrap.cmd`)
+- `app/` — Full Slighty application source (`Slighty.exe`, `main.py`, `core/`, `gui/`, `providers/`, `agents/`, `plugins/`, `requirements.txt`, `setup.py`)
+- `licenses/` — Slighty CC BY-NC 4.0 license & third-party PyPI dependency notices (`THIRD_PARTY_LICENSES.md`)
 
 Or run directly from `app/` manually:
 
