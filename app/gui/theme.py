@@ -1,4 +1,4 @@
-"""Slighty V0.1.9 — Palette, typography and theme utilities."""
+"""Slighty V0.2 — Palette, typography and theme utilities."""
 from __future__ import annotations
 
 import json
@@ -80,8 +80,8 @@ def _read_full_config() -> dict:
 
 # Single source of truth for the release name — the window title, the header
 # badge and the readme must never disagree again.
-APP_VERSION  = "SLIGHTY V0.1.9"
-APP_PROTOCOL = "V0.1.9"
+APP_VERSION  = "SLIGHTY V0.2"
+APP_PROTOCOL = "V0.2"
 
 _DEFAULT_W, _DEFAULT_H = 980, 700
 _MIN_W,     _MIN_H     = 820, 580
@@ -92,27 +92,27 @@ _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
 
 
 class C:
-    BG        = "#00060a"
-    PANEL     = "#010d14"
-    PANEL2    = "#010f18"
-    BORDER    = "#0d3347"
-    BORDER_B  = "#1a5c7a"
-    BORDER_A  = "#0f4060"
+    BG        = "#060b12"
+    PANEL     = "#0b1420"
+    PANEL2    = "#101e30"
+    BORDER    = "#172f46"
+    BORDER_B  = "#27547a"
+    BORDER_A  = "#1c3e5c"
     PRI       = "#00d4ff"
-    PRI_DIM   = "#007a99"
-    PRI_GHO   = "#001f2e"
-    ACC       = "#ff6b00"
-    ACC2      = "#ffcc00"
-    GREEN     = "#00ff88"
-    GREEN_D   = "#00aa55"
-    RED       = "#ff3355"
-    MUTED_C   = "#ff3366"
-    TEXT      = "#8ffcff"
-    TEXT_DIM  = "#3a8a9a"
-    TEXT_MED  = "#5ab8cc"
-    WHITE     = "#d8f8ff"
-    DARK      = "#000d14"
-    BAR_BG    = "#011520"
+    PRI_DIM   = "#178aad"
+    PRI_GHO   = "#0c2538"
+    ACC       = "#ff7828"
+    ACC2      = "#ffd147"
+    GREEN     = "#22e58a"
+    GREEN_D   = "#128a52"
+    RED       = "#ff4d6d"
+    MUTED_C   = "#ff4770"
+    TEXT      = "#b8f4ff"
+    TEXT_DIM  = "#5a88a3"
+    TEXT_MED  = "#82bbd6"
+    WHITE     = "#eef8ff"
+    DARK      = "#08101a"
+    BAR_BG    = "#0d1a29"
 
 
 # Keys tied to the accent colour — status colours (ACC, GREEN, RED…) stay fixed

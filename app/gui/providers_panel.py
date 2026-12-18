@@ -446,7 +446,8 @@ class ProvidersOverlay(_HudOverlay):
                 items = []
             finally:
                 self._fetching.discard(pid)
-            if items:
+            from gui.qt_safe import is_alive
+            if items and is_alive(self):
                 self._models_ready.emit(pid, items)
 
         threading.Thread(target=work, daemon=True).start()
@@ -477,6 +478,9 @@ class ProvidersOverlay(_HudOverlay):
         threading.Thread(target=lambda: fn(values, report), daemon=True).start()
 
     def _on_models_ready(self, pid: str, items: list) -> None:
+        from gui.qt_safe import is_alive
+        if not is_alive(self):
+            return
         self._model_cache[pid] = list(items)
         if self.isHidden():
             return
@@ -522,18 +526,6 @@ class ProvidersOverlay(_HudOverlay):
             self._sidecar = "opencode"
             self._coding = "opencode"
             self._sidecar_first = True
-            try:
-                from memory.config_manager import save_provider_config
-                from providers.llm_opencode import detect_opencode_cli
-                oc_cfg = dict(self._get_cfg("opencode"))
-                if not oc_cfg.get("command") and not oc_cfg.get("server_url"):
-                    cmd, ok = detect_opencode_cli()
-                    if ok and cmd:
-                        oc_cfg["command"] = cmd
-                if oc_cfg:
-                    save_provider_config("opencode", oc_cfg)
-            except Exception:
-                pass
             self._refresh_cards()
             QTimer.singleShot(0, self._rebuild_body)
             QTimer.singleShot(30, lambda: self._fetch_models("opencode"))

@@ -621,24 +621,25 @@ class HoloPanel(QWidget):
             return
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         W, H = self.width(), self.height()
-        cut = 11
+        radius = 14.0
+        rect = QRectF(0.75, 0.75, W - 1.5, H - 1.5)
+
         g = QLinearGradient(0, 0, 0, H)
-        g.setColorAt(0.0, blend(C.PRI, 0.085))
-        g.setColorAt(0.18, blend(C.PRI, 0.045))
-        g.setColorAt(1.0, blend(C.PRI, 0.025))
+        g.setColorAt(0.0, qcol(C.PANEL2, 245))
+        g.setColorAt(0.45, qcol(C.PANEL, 244))
+        g.setColorAt(1.0, qcol(C.BG, 246))
         p.setBrush(QBrush(g))
-        p.setPen(QPen(blend(C.PRI, 0.24), 1))
-        p.drawPolygon(chamfer(QRectF(0.5, 0.5, W - 1, H - 1), cut))
-        # lit edges: the two chamfers and a short run along from each
-        p.setPen(QPen(blend(C.PRI, 0.85), 1.6))
-        p.drawLine(QLineF(0.5, cut + 0.5, cut + 0.5, 0.5))
-        p.drawLine(QLineF(cut + 0.5, 0.5, cut + 44, 0.5))
-        p.drawLine(QLineF(W - 0.5, H - cut - 0.5, W - cut - 0.5, H - 0.5))
-        p.drawLine(QLineF(W - cut - 0.5, H - 0.5, W - cut - 34, H - 0.5))
+        p.setPen(QPen(with_alpha(C.PRI, 0.30), 1.2))
+        p.drawRoundedRect(rect, radius, radius)
+
+        # Subtle top specular edge highlight
+        p.setPen(QPen(QColor(255, 255, 255, 20), 1.0))
+        p.drawLine(QLineF(14, 1.5, W - 14, 1.5))
+
         if self._title:
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QBrush(qcol(C.ACC)))
-            p.drawRect(QRectF(12, 11, 3, 10))
+            p.setBrush(QBrush(qcol(C.PRI)))
+            p.drawRoundedRect(QRectF(14, 11, 3.5, 12), 1.75, 1.75)
             right = self._header_right()
             code_w = 0.0
             if self._code:

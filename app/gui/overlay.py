@@ -1362,16 +1362,14 @@ class OverlayWindow(QWidget):
             self._leave_timer.stop()
 
     def _watch_utility_host(self) -> None:
+        from gui.qt_safe import is_alive
         host = getattr(self, "_drawer_host", None)
-        if host is None or not host.isVisible():
+        if not is_alive(host) or not host.isVisible():
             return
         current = host.stack.currentWidget()
-        if current is None:
+        if not is_alive(current):
             host.hide()
             return
-        # A child page hides itself when done. Dismiss the whole settings shell
-        # with it: leaving the parent menu up is what made it look like it
-        # closed at random a moment later.
         if not current.isVisible():
             self._on_utility_child_closed()
 
@@ -2107,25 +2105,26 @@ class OverlayWindow(QWidget):
         for i, m in enumerate(self._messages):
             role, text = m["role"], m["text"]
             if role == "system":
+                is_err = text.startswith("ERR:") or "failed" in text.lower()
+                pill_bg = "rgba(255, 77, 109, 0.14)" if is_err else "rgba(130, 187, 214, 0.08)"
+                pill_fg = f"#{C.RED.lstrip('#')}" if is_err else f"#{C.TEXT_MED.lstrip('#')}"
                 parts.append(
-                    f"<div style='margin:2px 0 8px 0; color:#{C.TEXT_MED.lstrip('#')}; font-style:italic;'>"
+                    f"<div style='margin:4px 0 8px 0; padding:5px 9px; border-radius:7px; "
+                    f"background:{pill_bg}; color:{pill_fg}; font-size:11px;'>"
                     f"{html.escape(text)}</div>"
                 )
                 continue
             if role == "user":
                 parts.append(
-                    f"<div style='margin:8px 0 2px 0; color:#{C.TEXT_MED.lstrip('#')}; font-weight:600;"
-                    " font-size:10px; letter-spacing:1px;'>YOU</div>"
-                )
-                parts.append(
-                    f"<div style='margin:0 0 10px 0; color:#{C.WHITE.lstrip('#')};'>{html.escape(text)}</div>"
+                    f"<div style='margin:8px 0 8px 28px; padding:8px 11px; border-radius:10px; "
+                    f"background:rgba({PRI.red()},{PRI.green()},{PRI.blue()},0.13); "
+                    f"border:1px solid rgba({PRI.red()},{PRI.green()},{PRI.blue()},0.28);'>"
+                    f"<div style='color:#{C.PRI.lstrip('#')}; font-weight:700; font-size:9px; "
+                    f"letter-spacing:1.1px; margin-bottom:2px;'>YOU</div>"
+                    f"<div style='color:#{C.WHITE.lstrip('#')};'>{html.escape(text)}</div></div>"
                 )
                 continue
             # assistant
-            parts.append(
-                f"<div style='margin:8px 0 2px 0; color:#{C.PRI.lstrip('#')}; font-weight:600;"
-                f" font-size:10px; letter-spacing:1px;'>{html.escape(self._assistant_label)}</div>"
-            )
             body = html.escape(text)
             if i == last_asst and hl >= 0:
                 words = text.split()
@@ -2137,7 +2136,14 @@ class OverlayWindow(QWidget):
                         " font-weight:600; border-radius:3px;'>" + safe[hl] + "</span>"
                     )
                     body = " ".join(safe)
-            parts.append(f"<div style='margin:0 0 10px 0; color:#{C.WHITE.lstrip('#')};'>{body}</div>")
+            parts.append(
+                f"<div style='margin:8px 18px 10px 0; padding:8px 12px; border-radius:10px; "
+                f"background:rgba(16, 30, 48, 0.72); "
+                f"border-left:3px solid #{C.PRI.lstrip('#')};'>"
+                f"<div style='color:#{C.PRI.lstrip('#')}; font-weight:700; font-size:9px; "
+                f"letter-spacing:1.1px; margin-bottom:2px;'>{html.escape(self._assistant_label)}</div>"
+                f"<div style='color:#{C.WHITE.lstrip('#')};'>{body}</div></div>"
+            )
 
         parts.append("</div>")
         self._chat.setHtml("".join(parts))

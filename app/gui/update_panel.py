@@ -160,11 +160,16 @@ class UpdateOverlay(HoloPanel):
 
         def _worker():
             info = check_for_updates(timeout=8.0)
-            self._check_done_sig.emit(info)
+            from gui.qt_safe import is_alive
+            if is_alive(self):
+                self._check_done_sig.emit(info)
 
         threading.Thread(target=_worker, daemon=True, name="slighty-update-check").start()
 
     def _on_check_done(self, info: UpdateInfo) -> None:
+        from gui.qt_safe import is_alive
+        if not is_alive(self):
+            return
         self._busy = False
         self._info = info
         self._check_btn.setEnabled(True)
@@ -202,16 +207,27 @@ class UpdateOverlay(HoloPanel):
         url = self._info.zip_url
 
         def _worker():
-            ok, msg = apply_update(url, progress_cb=lambda m, p: self._progress_sig.emit(m, p))
-            self._apply_done_sig.emit(ok, msg)
+            from gui.qt_safe import is_alive
+            ok, msg = apply_update(
+                url,
+                progress_cb=lambda m, p: self._progress_sig.emit(m, p) if is_alive(self) else None,
+            )
+            if is_alive(self):
+                self._apply_done_sig.emit(ok, msg)
 
         threading.Thread(target=_worker, daemon=True, name="slighty-update-apply").start()
 
     def _on_progress(self, msg: str, pct: int) -> None:
+        from gui.qt_safe import is_alive
+        if not is_alive(self):
+            return
         self._status_lbl.setText(msg)
         self._bar.setValue(max(0, min(100, int(pct))))
 
     def _on_apply_done(self, ok: bool, msg: str) -> None:
+        from gui.qt_safe import is_alive
+        if not is_alive(self):
+            return
         self._busy = False
         if ok:
             self._status_lbl.setText(f"{msg} Restarting Slighty...")

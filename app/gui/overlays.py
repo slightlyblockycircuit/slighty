@@ -40,7 +40,8 @@ from gui.theme import (
     qcol,
 )
 
-from gui.style import hud_font, px_font, btn_css, scroll_css
+from gui.qt_safe import is_alive
+from gui.style import hud_font, px_font, btn_css, combo_css, input_css, scroll_css
 from gui.widgets import HoloPanel
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -124,13 +125,7 @@ class SetupOverlay(QWidget):
         self._key_input.setPlaceholderText("AIza…")
         self._key_input.setFont(hud_font(10))
         self._key_input.setFixedHeight(34)
-        self._key_input.setStyleSheet("""
-            QLineEdit {
-                background: #140409; color: #ffd6de;
-                border: 1px solid #9e1b32; border-radius: 4px; padding: 4px 10px;
-            }
-            QLineEdit:focus { border: 1px solid #ff4d6d; }
-        """)
+        self._key_input.setStyleSheet(input_css(border="#9e1b32", focus="#ff4d6d", bg="#140409", fg="#ffd6de"))
         g_lay.addWidget(self._key_input)
         g_lay.addWidget(_lbl(
             "Always-listening Gemini Live voice + parallel Gemini sub-agent swarm.",
@@ -148,13 +143,7 @@ class SetupOverlay(QWidget):
         self._ollama_url = QLineEdit("http://127.0.0.1:11434/v1")
         self._ollama_url.setFont(hud_font(9))
         self._ollama_url.setFixedHeight(30)
-        self._ollama_url.setStyleSheet("""
-            QLineEdit {
-                background: #04101e; color: #d6eeff;
-                border: 1px solid #165ea8; border-radius: 4px; padding: 4px 10px;
-            }
-            QLineEdit:focus { border: 1px solid #38a0ff; }
-        """)
+        self._ollama_url.setStyleSheet(input_css(border="#165ea8", focus="#38a0ff", bg="#04101e", fg="#d6eeff"))
         l_lay.addWidget(self._ollama_url)
 
         l_lay.addWidget(_lbl("OLLAMA MODEL", 8, True, "#7ec8ff", Qt.AlignmentFlag.AlignLeft))
@@ -165,15 +154,7 @@ class SetupOverlay(QWidget):
         self._ollama_model.addItems(["qwen3:1.7b", "qwen2.5:3b", "llama3.2:3b", "qwen2.5-coder:7b"])
         self._ollama_model.setFixedHeight(30)
         self._ollama_model.setFont(hud_font(9))
-        self._ollama_model.setStyleSheet("""
-            QComboBox {
-                background: #04101e; color: #d6eeff;
-                border: 1px solid #165ea8; border-radius: 4px; padding: 3px 8px;
-            }
-            QComboBox QAbstractItemView {
-                background: #04101e; color: #d6eeff; selection-background-color: #0066cc;
-            }
-        """)
+        self._ollama_model.setStyleSheet(combo_css(border="#165ea8", bg="#04101e", fg="#d6eeff", sel_bg="#0066cc"))
         mod_row.addWidget(self._ollama_model, stretch=1)
         ref_btn = QPushButton("↻")
         ref_btn.setFixedSize(34, 30)
@@ -203,16 +184,10 @@ class SetupOverlay(QWidget):
         oc_row = QHBoxLayout()
         oc_row.setSpacing(6)
         self._oc_target = QLineEdit()
-        self._oc_target.setPlaceholderText("Auto-detect CLI, or http://127.0.0.1:4096")
+        self._oc_target.setPlaceholderText("Auto-detected CLI (leave blank), custom path, or server URL")
         self._oc_target.setFont(hud_font(9))
         self._oc_target.setFixedHeight(30)
-        self._oc_target.setStyleSheet("""
-            QLineEdit {
-                background: #06070a; color: #f0f6fc;
-                border: 1px solid #484f58; border-radius: 4px; padding: 4px 10px;
-            }
-            QLineEdit:focus { border: 1px solid #ffffff; }
-        """)
+        self._oc_target.setStyleSheet(input_css(border="#484f58", focus="#ffffff", bg="#06070a", fg="#f0f6fc"))
         oc_row.addWidget(self._oc_target, stretch=1)
         brw_btn = QPushButton("BROWSE")
         brw_btn.setFixedHeight(30)
@@ -233,24 +208,17 @@ class SetupOverlay(QWidget):
         self._oc_model.setEditable(True)
         self._oc_model.addItems([
             "",
-            "opencode/flint-40b-free",
-            "opencode/deepseek-v4.1-flash-free",
-            "groq/openai/gpt-oss-20b",
+            "opencode/flint-v1.1-free",
+            "opencode/nemotron-3.5-lightning-free",
             "google/gemini-3.5-flash-lite",
+            "opencode/mimo-v2.6-flash-free",
+            "groq/openai/gpt-oss-20b",
             "opencode/big-pickle",
         ])
-        self._oc_model.setCurrentText("opencode/flint-40b-free")
+        self._oc_model.setCurrentText("opencode/flint-v1.1-free")
         self._oc_model.setFixedHeight(30)
         self._oc_model.setFont(hud_font(9))
-        self._oc_model.setStyleSheet("""
-            QComboBox {
-                background: #06070a; color: #f0f6fc;
-                border: 1px solid #484f58; border-radius: 4px; padding: 3px 8px;
-            }
-            QComboBox QAbstractItemView {
-                background: #0d1117; color: #f0f6fc; selection-background-color: #30363d;
-            }
-        """)
+        self._oc_model.setStyleSheet(combo_css(border="#484f58", bg="#06070a", fg="#f0f6fc", sel_bg="#30363d"))
         ocm_row.addWidget(self._oc_model, stretch=1)
         oc_ref_btn = QPushButton("↻")
         oc_ref_btn.setFixedSize(34, 30)
@@ -318,13 +286,15 @@ class SetupOverlay(QWidget):
         def _w():
             try:
                 from core.install_app import discover_older_installs
-                self._older_sig.emit(discover_older_installs())
+                items = discover_older_installs()
+                if is_alive(self):
+                    self._older_sig.emit(items)
             except Exception:
                 pass
         threading.Thread(target=_w, daemon=True).start()
 
     def _on_older_found(self, items: list) -> None:
-        if items:
+        if is_alive(self) and items:
             self._import_old_btn.setText(f"📥  IMPORT MEMORY FROM OLDER VERSION ({len(items)} FOUND)")
             self._import_old_btn.show()
 
@@ -368,8 +338,8 @@ class SetupOverlay(QWidget):
             cur = self._oc_target.text().strip()
             cmd, ok = detect_opencode_cli("" if cur.lower().startswith(("http://", "https://")) else cur)
             if ok:
-                if not cur:
-                    self._oc_target.setText(cmd)
+                # Keep _oc_target clean unless user specifies a URL/custom path,
+                # so OpenCode Desktop auto-updates never leave a stale version path.
                 self._oc_status.setStyleSheet("color: #56d364; background: transparent;")
                 self._oc_status.setText(f"✓ Auto-detected OpenCode: {cmd}")
                 QTimer.singleShot(30, self._refresh_opencode_models)
@@ -389,7 +359,7 @@ class SetupOverlay(QWidget):
             try:
                 from providers.llm_opencode import list_opencode_models
                 models = list_opencode_models(cmd_arg, timeout=10.0)
-                if models:
+                if models and is_alive(self):
                     self._oc_models_sig.emit(models)
             except Exception:
                 pass
@@ -397,7 +367,7 @@ class SetupOverlay(QWidget):
         threading.Thread(target=_worker, daemon=True).start()
 
     def _on_opencode_models(self, models: list) -> None:
-        if not models:
+        if not is_alive(self) or not models:
             return
         cur = self._oc_model.currentText().strip()
         self._oc_model.clear()
@@ -405,8 +375,8 @@ class SetupOverlay(QWidget):
         self._oc_model.addItems(models)
         if cur and cur in models:
             self._oc_model.setCurrentText(cur)
-        elif "opencode/flint-40b-free" in models:
-            self._oc_model.setCurrentText("opencode/flint-40b-free")
+        elif "opencode/flint-v1.1-free" in models:
+            self._oc_model.setCurrentText("opencode/flint-v1.1-free")
         elif cur:
             self._oc_model.setCurrentText(cur)
 
@@ -428,13 +398,17 @@ class SetupOverlay(QWidget):
                 r = httpx.get(f"{base}/api/tags", timeout=3.0)
                 r.raise_for_status()
                 names = [str(m.get("name") or "") for m in (r.json().get("models") or []) if m.get("name")]
-                self._ollama_sig.emit(names, "" if names else "Connected to Ollama (no pulled models found yet).")
+                if is_alive(self):
+                    self._ollama_sig.emit(names, "" if names else "Connected to Ollama (no pulled models found yet).")
             except Exception as exc:
-                self._ollama_sig.emit([], f"Ollama not reachable ({type(exc).__name__}); you can still pick a model.")
+                if is_alive(self):
+                    self._ollama_sig.emit([], f"Ollama not reachable ({type(exc).__name__}); you can still pick a model.")
 
         threading.Thread(target=_worker, daemon=True).start()
 
     def _on_ollama_models(self, names: list, err: str) -> None:
+        if not is_alive(self):
+            return
         if names:
             cur = self._ollama_model.currentText().strip()
             self._ollama_model.clear()

@@ -208,19 +208,27 @@ def _parse_tool_calls(text: str, allowed_names: set[str]) -> tuple[str, list[Fun
     return raw, []
 
 
+def _extract_error_msg(err: Any, fallback: str = "OpenCode returned an error") -> str:
+    if isinstance(err, dict):
+        data = err.get("data")
+        msg = (
+            (data.get("message") if isinstance(data, dict) else None)
+            or err.get("message")
+            or err.get("type")
+        )
+        if msg:
+            return str(msg)
+        return json.dumps(err, ensure_ascii=False)[:220]
+    if err is None or str(err).strip() in ("", "None"):
+        return fallback
+    return str(err)
+
+
 def _parse_opencode_json_output(raw: str) -> str:
-    try:
-        from plugins.opencode_bridger import _extract_answer, _stream_events
-        events = list(_stream_events(raw))
-        answer, err = _extract_answer(events)
-        if answer and answer.strip():
-            return answer.strip()
-        if err:
-            raise RuntimeError(str(err))
-    except ImportError:
-        pass
-    # Fallback NDJSON parser
     chunks: list[str] = []
+    last_error: str | None = None
+    messages: dict[str, list[str]] = {}
+
     for line in (raw or "").splitlines():
         s = line.strip()
         if not s.startswith("{"):
@@ -229,17 +237,29 @@ def _parse_opencode_json_output(raw: str) -> str:
             ev = json.loads(s)
         except Exception:
             continue
+        etype = ev.get("type")
         part = ev.get("part") or {}
-        if ev.get("type") == "text" and isinstance(part, dict) and part.get("text"):
-            chunks.append(str(part["text"]))
-        elif ev.get("type") == "error":
-            err = ev.get("error")
-            if isinstance(err, dict):
-                msg = err.get("message") or (err.get("data") or {}).get("message") or str(err)
-            else:
-                msg = str(err or "OpenCode returned an error")
-            raise RuntimeError(str(msg))
-    return "\n".join(chunks).strip()
+        if etype == "text" and isinstance(part, dict):
+            txt = (part.get("text") or "").strip()
+            if txt:
+                mid = str(part.get("messageID") or "default")
+                messages.setdefault(mid, []).append(txt)
+                chunks.append(txt)
+        elif etype == "error":
+            last_error = _extract_error_msg(ev.get("error"))
+
+    if messages:
+        # Prefer the final assistant message block
+        last_mid = list(messages.keys())[-1]
+        joined = "\n".join(messages[last_mid]).strip()
+        if joined:
+            return joined
+    joined_all = "\n".join(chunks).strip()
+    if joined_all:
+        return joined_all
+    if last_error:
+        raise RuntimeError(last_error)
+    return ""
 
 
 class OpenCodeLLM:
@@ -298,26 +318,50 @@ class OpenCodeLLM:
             argv.extend(["--attach", self.server_url])
         if model:
             argv.extend(["-m", model])
-        argv.append(prompt)
 
-        kw: dict[str, Any] = {
-            "stdin": subprocess.DEVNULL,
-            "capture_output": True,
-            "text": True,
-            "timeout": timeout,
-            "encoding": "utf-8",
-            "errors": "replace",
-        }
-        if sys.platform == "win32":
-            kw["creationflags"] = subprocess.CREATE_NO_WINDOW
-        proc = subprocess.run(argv, **kw)
+        tmp_prompt_file: Path | None = None
+        try:
+            # Windows CreateProcess has ~32k char limit (.cmd ~8k). Attach large
+            # context/tool prompts via --file so long sessions never truncate or fail.
+            if len(prompt) > 2500:
+                import tempfile
+                with tempfile.NamedTemporaryFile(
+                    "w", prefix="slighty_oc_", suffix=".txt", delete=False, encoding="utf-8"
+                ) as fh:
+                    fh.write(prompt)
+                    tmp_prompt_file = Path(fh.name)
+                argv.extend(["--file", str(tmp_prompt_file), "Respond to the user following the attached context file."])
+            else:
+                argv.append(prompt)
+
+            kw: dict[str, Any] = {
+                "stdin": subprocess.DEVNULL,
+                "capture_output": True,
+                "text": True,
+                "timeout": timeout,
+                "encoding": "utf-8",
+                "errors": "replace",
+            }
+            if sys.platform == "win32":
+                kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+            proc = subprocess.run(argv, **kw)
+        finally:
+            if tmp_prompt_file is not None:
+                try:
+                    tmp_prompt_file.unlink(missing_ok=True)
+                except Exception:
+                    pass
+
         out = _parse_opencode_json_output(proc.stdout or "")
         if out:
             return out
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
             raise RuntimeError(f"OpenCode failed: {err[:220]}")
-        return (proc.stdout or "").strip()
+        plain = (proc.stdout or "").strip()
+        if not plain:
+            raise RuntimeError("OpenCode returned an empty response.")
+        return plain
 
     def _run_via_cli(self, prompt: str, timeout: float) -> str:
         cmd_exe, found = detect_opencode_cli(self.command)
@@ -325,30 +369,57 @@ class OpenCodeLLM:
             raise RuntimeError(
                 "OpenCode CLI not found on PATH. Install OpenCode or set the executable/server URL in Setup."
             )
-        if self.model:
-            return self._invoke_cli_once(cmd_exe, prompt, self.model, timeout)
 
-        # No explicit model configured: try OpenCode default first; if OpenCode's
-        # default hits an integrator/quota/unstarted-local error, automatically step
-        # through available configured models cleanly.
+        # Build prioritized candidate list starting with any explicit user choice,
+        # then verified working OpenCode/fast models in case an older free model
+        # was retired or hit a quota limit.
+        candidates: list[str] = []
+        if self.model:
+            candidates.append(self.model)
+        else:
+            candidates.append("")
+
+        live = list_opencode_models(cmd_exe, timeout=6.0)
+        preferred = [
+            "opencode/flint-v1.1-free",
+            "opencode/nemotron-3.5-lightning-free",
+            "google/gemini-3.5-flash-lite",
+            "opencode/mimo-v2.6-flash-free",
+            "groq/openai/gpt-oss-20b",
+            "opencode/deepseek-v4.1-flash-free",
+            "opencode/big-pickle",
+        ]
+        for m in preferred + [x for x in live if x.startswith(("opencode/", "groq/", "google/"))]:
+            if m not in candidates:
+                candidates.append(m)
+
         tried: list[str] = []
         last_err: Exception | None = None
-        candidates = [""]
-        for pref in (
-            "opencode/flint-40b-free",
-            "opencode/deepseek-v4.1-flash-free",
-            "groq/openai/gpt-oss-20b",
-            "google/gemini-3.5-flash-lite",
-            "opencode/big-pickle",
-        ):
-            if pref not in candidates:
-                candidates.append(pref)
-        for cand in candidates:
+        for cand in candidates[:6]:
             tried.append(cand or "default")
             try:
-                return self._invoke_cli_once(cmd_exe, prompt, cand, min(timeout, 35.0 if cand == "" else timeout))
+                per_try = min(timeout, 35.0 if cand in ("", self.model) else timeout)
+                return self._invoke_cli_once(cmd_exe, prompt, cand, per_try)
             except Exception as exc:
                 last_err = exc
+                msg_low = str(exc).lower()
+                # Retry next candidate on model unavailability, retirement, rate limit, or unstarted local provider
+                recoverable = any(
+                    h in msg_low
+                    for h in (
+                        "unavailable",
+                        "no-route",
+                        "not available",
+                        "limit",
+                        "429",
+                        "none",
+                        "timeout",
+                        "timed out",
+                        "connect",
+                    )
+                )
+                if self.model and cand == self.model and not recoverable:
+                    raise
         raise RuntimeError(f"OpenCode failed ({', '.join(tried[:3])}): {last_err}")
 
     def complete(
@@ -452,10 +523,11 @@ PROVIDER = {
             "Model override (optional)",
             kind="choice",
             choices=(
-                "opencode/flint-40b-free",
-                "opencode/deepseek-v4.1-flash-free",
-                "groq/openai/gpt-oss-20b",
+                "opencode/flint-v1.1-free",
+                "opencode/nemotron-3.5-lightning-free",
                 "google/gemini-3.5-flash-lite",
+                "opencode/mimo-v2.6-flash-free",
+                "groq/openai/gpt-oss-20b",
                 "opencode/big-pickle",
             ),
             default="",
@@ -471,10 +543,11 @@ PROVIDER = {
 def choices_for(field_key: str) -> tuple:
     if field_key == "model":
         return (
-            "opencode/flint-40b-free",
-            "opencode/deepseek-v4.1-flash-free",
-            "groq/openai/gpt-oss-20b",
+            "opencode/flint-v1.1-free",
+            "opencode/nemotron-3.5-lightning-free",
             "google/gemini-3.5-flash-lite",
+            "opencode/mimo-v2.6-flash-free",
+            "groq/openai/gpt-oss-20b",
             "opencode/big-pickle",
         )
     return ()

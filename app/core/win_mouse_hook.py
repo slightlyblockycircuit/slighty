@@ -70,6 +70,8 @@ def install_global_click_guard(point_test, on_hit) -> bool:
             return False
         _state["proc"], _state["hook"] = cb, hook
         _installed = True
+        import atexit
+        atexit.register(uninstall_global_click_guard)
         return True
     except Exception:
         return False
@@ -83,4 +85,5 @@ def uninstall_global_click_guard() -> None:
         ctypes.windll.user32.UnhookWindowsHookEx(_state.get("hook") or 0)
     except Exception:
         pass
+    _state.clear()
     _installed = False

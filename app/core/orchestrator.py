@@ -1265,9 +1265,16 @@ class SlightyOrchestrator:
 
         if self._voice_gate is not None:
             self._voice_gate.stop()
+        def _enqueue_safe(payload) -> None:
+            try:
+                if not loop.is_closed():
+                    loop.call_soon_threadsafe(self._enqueue_audio, payload)
+            except RuntimeError:
+                pass
+
         self._voice_gate = LiveVoiceGate(
             self._voice_auth,
-            forward_fn=lambda b: loop.call_soon_threadsafe(self._enqueue_audio, b),
+            forward_fn=_enqueue_safe,
             on_decision=self._on_voice_gate_decision,
             sensitivity_fn=get_voice_lock_sensitivity,
             sample_rate=SEND_SAMPLE_RATE,
@@ -1313,7 +1320,11 @@ class SlightyOrchestrator:
                 if self._engine_caps is None and get_voice_lock_enabled() and self._voice_auth.is_trained():
                     self._voice_gate.feed(data)
                 else:
-                    loop.call_soon_threadsafe(self._enqueue_audio, data)
+                    try:
+                        if not loop.is_closed():
+                            loop.call_soon_threadsafe(self._enqueue_audio, data)
+                    except RuntimeError:
+                        pass
 
         mic_name = get_input_device()
         mic_dev = audio_devices.resolve(mic_name, "input")
@@ -1327,10 +1338,18 @@ class SlightyOrchestrator:
         try:
             stream = _open_mic(mic_dev)
         except Exception as exc:
-            if mic_dev is None:
-                raise
-            self.ui.write_log(f"SYS: Mic '{mic_name}' failed ({exc}) — using default.")
-            stream = _open_mic(None)
+            if mic_dev is not None:
+                self.ui.write_log(f"SYS: Mic '{mic_name}' failed ({exc}) — trying default.")
+                try:
+                    stream = _open_mic(None)
+                except Exception as exc2:
+                    self.ui.write_log(f"SYS: Microphone unavailable ({exc2}) — running text-only.")
+                    while True:
+                        await asyncio.sleep(5)
+            else:
+                self.ui.write_log(f"SYS: Microphone unavailable ({exc}) — running text-only.")
+                while True:
+                    await asyncio.sleep(5)
 
         with stream:
             while True:
@@ -1484,10 +1503,25 @@ class SlightyOrchestrator:
         try:
             stream = _open_spk(spk_dev)
         except Exception as exc:
-            if spk_dev is None:
-                raise
-            self.ui.write_log(f"SYS: Speaker '{spk_name}' unavailable ({exc}) — using default.")
-            stream = _open_spk(None)
+            if spk_dev is not None:
+                self.ui.write_log(f"SYS: Speaker '{spk_name}' unavailable ({exc}) — trying default.")
+                try:
+                    stream = _open_spk(None)
+                except Exception as exc2:
+                    self.ui.write_log(f"SYS: Audio output unavailable ({exc2}) — silent mode.")
+                    stream = None
+            else:
+                self.ui.write_log(f"SYS: Audio output unavailable ({exc}) — silent mode.")
+                stream = None
+
+        if stream is None:
+            while True:
+                try:
+                    await asyncio.wait_for(self.audio_in_queue.get(), timeout=0.25)
+                except asyncio.TimeoutError:
+                    if self._turn_done_event and self._turn_done_event.is_set() and self.audio_in_queue.empty():
+                        self.set_speaking(False)
+                        self._turn_done_event.clear()
 
         try:
             lat = float(getattr(stream, "latency", 0.0) or 0.0)
@@ -1846,11 +1880,11 @@ class SlightyOrchestrator:
                     if self._wake_enabled and wake_ok and (first_connect or not self._awake):
                         self._awake = False
                         self.ui.set_state("SLEEPING")
-                        self.ui.write_log("SYS: Slighty V0.1.9 online (sleeping). Say 'Hey Jarvis' to wake.")
+                        self.ui.write_log("SYS: Slighty V0.2 online (sleeping). Say 'Hey Jarvis' to wake.")
                     else:
                         self._awake = True
                         self.ui.set_state("LISTENING")
-                        self.ui.write_log("SYS: Slighty V0.1.9 online — Always-Listening Orchestrator ready.")
+                        self.ui.write_log("SYS: Slighty V0.2 online — Always-Listening Orchestrator ready.")
 
                     if not self._platform_notes_shown:
                         self._platform_notes_shown = True

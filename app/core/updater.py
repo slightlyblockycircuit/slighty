@@ -1,4 +1,4 @@
-"""Slighty V0.1.9 — GitHub release checker & personal-data-preserving auto-updater."""
+"""Slighty V0.2 — GitHub release checker & personal-data-preserving auto-updater."""
 from __future__ import annotations
 
 import hashlib
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-CURRENT_VERSION = "0.1.9"
+CURRENT_VERSION = "0.2.0"
 REPO_SLUG = "slightlyblockycircuit/slighty"
 API_RELEASE_URL = f"https://api.github.com/repos/{REPO_SLUG}/releases/latest"
 API_TAGS_URL = f"https://api.github.com/repos/{REPO_SLUG}/tags?per_page=10"
@@ -57,8 +57,12 @@ class UpdateInfo:
 
 def parse_version(tag: str) -> tuple[int, ...]:
     cleaned = re.sub(r"^[vV]\s*", "", str(tag or "").strip())
-    nums = re.findall(r"\d+", cleaned)
-    return tuple(int(n) for n in nums) if nums else (0,)
+    nums = [int(n) for n in re.findall(r"\d+", cleaned)]
+    if not nums:
+        return (0, 0, 0)
+    while len(nums) < 3:
+        nums.append(0)
+    return tuple(nums)
 
 
 def is_newer(remote_tag: str, current: str = CURRENT_VERSION) -> bool:
@@ -178,6 +182,8 @@ def apply_update(
 
         entries = [p for p in extract_dir.iterdir() if p.is_dir()]
         src_root = entries[0] if len(entries) == 1 else extract_dir
+        if not (src_root / "main.py").exists() and (src_root / "app" / "main.py").is_file():
+            src_root = src_root / "app"
         if not (src_root / "main.py").exists():
             return False, "Downloaded archive does not look like a valid Slighty release."
 

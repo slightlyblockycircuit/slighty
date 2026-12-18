@@ -1,6 +1,7 @@
 """Slighty V0.1.9 — Windows dedicated app installer, shortcut creator, and non-destructive memory importer."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -19,16 +20,62 @@ else:
     BASE_DIR = Path(__file__).resolve().parent.parent
 
 # App code folders & root files copied when installing into the dedicated app folder.
-_EXCLUDE_TOP = {".git", "__pycache__", ".venv", "venv", "env", "logs", "downloads", "screenshots", "memory", "config", "reports"}
-_EXCLUDE_FILES = {"crash_log.txt"}
+_EXCLUDE_TOP = {".git", "__pycache__", ".venv", "venv", "env", "logs", "downloads", "screenshots", "memory", "config", "reports", "launcher"}
+_EXCLUDE_FILES = {"crash_log.txt", "START.bat", "LAUNCH.bat", "SLIGHTY_launch.bat", ".slighty_deps.sha256"}
+_DEPS_STAMP = ".slighty_deps.sha256"
 
 
-def get_standard_install_dir() -> Path:
-    """Return the dedicated standard Windows app folder (%LOCALAPPDATA%\\Programs\\Slighty)."""
+def _compute_deps_signature(src: Path) -> str:
+    req = src / "requirements.txt"
+    payload = req.read_bytes() if req.is_file() else b""
+    h = hashlib.sha256(payload)
+    h.update(f"|py={sys.version_info.major}.{sys.version_info.minor}".encode("utf-8"))
+    return h.hexdigest()
+
+
+def deps_up_to_date(src_dir: Path | None = None, target_dir: Path | None = None) -> bool:
+    """Return True if dependencies for `src_dir` were already installed cleanly."""
+    src = Path(src_dir or BASE_DIR).resolve()
+    dst = Path(target_dir or get_standard_install_dir()).resolve()
+    stamp = dst / _DEPS_STAMP
+    if not stamp.is_file():
+        return False
+    try:
+        recorded = stamp.read_text(encoding="utf-8").strip()
+    except Exception:
+        return False
+    if recorded != _compute_deps_signature(src):
+        return False
+    for mod in ("PyQt6", "sounddevice", "numpy"):
+        try:
+            __import__(mod)
+        except Exception:
+            return False
+    return True
+
+
+def mark_deps_installed(src_dir: Path | None = None, target_dir: Path | None = None) -> None:
+    """Record current requirements signature after dependency setup succeeds."""
+    src = Path(src_dir or BASE_DIR).resolve()
+    dst = Path(target_dir or get_standard_install_dir()).resolve()
+    dst.mkdir(parents=True, exist_ok=True)
+    (dst / _DEPS_STAMP).write_text(_compute_deps_signature(src), encoding="utf-8")
+
+
+def get_legacy_local_install_dir() -> Path:
+    """Return the older per-user Programs path for migration/discovery."""
     if sys.platform == "win32":
         local = os.environ.get("LOCALAPPDATA")
         base = Path(local) if local else (Path.home() / "AppData" / "Local")
         return base / "Programs" / "Slighty"
+    return Path.home() / ".local" / "share" / "Slighty"
+
+
+def get_standard_install_dir() -> Path:
+    """Return the standard Windows Program Files folder (C:\\Program Files\\Slighty)."""
+    if sys.platform == "win32":
+        pf = os.environ.get("ProgramFiles") or os.environ.get("PROGRAMFILES") or r"C:\Program Files"
+        return Path(pf) / "Slighty"
     if sys.platform == "darwin":
         return Path.home() / "Applications" / "Slighty"
     return Path.home() / ".local" / "share" / "Slighty"
@@ -48,8 +95,35 @@ def _icon_path(app_dir: Path) -> str:
     return ""
 
 
+def _start_menu_dir() -> Path:
+    return (
+        Path(os.environ.get("APPDATA", str(Path.home())))
+        / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Slighty"
+    )
+
+
+def _write_uninstall_cmd(app_dir: Path) -> Path:
+    """Write an uninstaller wrapper inside `app_dir` for Start Menu & Windows Apps."""
+    cmd_path = app_dir / "Uninstall_Slighty.cmd"
+    py = sys.executable
+    pyw = _pythonw_exe()
+    script = (
+        "@echo off\n"
+        "setlocal\n"
+        f'"{pyw}" "{app_dir / "core" / "install_app.py"}" --uninstall-gui --target "{app_dir}"\n'
+        "if errorlevel 1 (\n"
+        f'    "{py}" "{app_dir / "core" / "install_app.py"}" --uninstall --target "{app_dir}"\n'
+        ")\n"
+    )
+    try:
+        cmd_path.write_text(script, encoding="utf-8")
+    except OSError:
+        pass
+    return cmd_path
+
+
 def create_desktop_shortcut(app_dir: Path | None = None) -> tuple[bool, str]:
-    """Create/refresh Desktop and Start Menu shortcuts pointing at `app_dir/main.py`."""
+    """Create/refresh Desktop and Start Menu shortcuts (including Uninstall) for `app_dir`."""
     if os.name != "nt":
         return False, "Windows shortcut creation only runs on Windows."
     root = Path(app_dir or BASE_DIR).resolve()
@@ -57,31 +131,47 @@ def create_desktop_shortcut(app_dir: Path | None = None) -> tuple[bool, str]:
     if not launcher.is_file():
         return False, f"main.py not found in {root}"
 
-    desktop_lnk = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop" / "Slighty.lnk"
-    start_dir = (
-        Path(os.environ.get("APPDATA", str(Path.home())))
-        / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Slighty"
-    )
-    start_dir.mkdir(parents=True, exist_ok=True)
-    start_lnk = start_dir / "Slighty.lnk"
+    targets: list[tuple[Path, str, str, str]] = []
     pyw = _pythonw_exe()
     ico = _icon_path(root)
-    icon_line = f'    $s.IconLocation = "{ico}"\n' if ico else ""
+    desktop_dir = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
+    if desktop_dir.is_dir():
+        targets.append((desktop_dir / "Slighty.lnk", pyw, f'"{launcher}"', "Slighty AI Orchestrator"))
+    start_dir = _start_menu_dir()
+    try:
+        start_dir.mkdir(parents=True, exist_ok=True)
+        targets.append((start_dir / "Slighty.lnk", pyw, f'"{launcher}"', "Slighty AI Orchestrator"))
+        uninst_cmd = root / "Uninstall_Slighty.cmd"
+        if uninst_cmd.is_file():
+            targets.append((start_dir / "Uninstall Slighty.lnk", "cmd.exe", f'/c ""{uninst_cmd}""', "Uninstall Slighty"))
+    except OSError:
+        pass
+    if not targets:
+        return False, "No writable Desktop or Start Menu shortcut folder found."
 
-    script = (
-        "$ErrorActionPreference = 'Stop'\n"
-        "$shell = New-Object -ComObject WScript.Shell\n"
-        f"foreach ($path in @('{desktop_lnk}', '{start_lnk}')) {{\n"
-        "    $s = $shell.CreateShortcut($path)\n"
-        f"    $s.TargetPath = '{pyw}'\n"
-        f"    $s.Arguments = '\"{launcher}\"'\n"
-        f"    $s.WorkingDirectory = '{root}'\n"
-        "    $s.WindowStyle = 1\n"
-        "    $s.Description = 'Slighty AI Orchestrator'\n"
-        + icon_line
-        + "    $s.Save()\n"
-        "}\n"
-    )
+    lines = [
+        "$ErrorActionPreference = 'Stop'",
+        "$shell = New-Object -ComObject WScript.Shell",
+    ]
+    for lnk_path, tgt, args, desc in targets:
+        lnk_s = str(lnk_path).replace("'", "''")
+        tgt_s = str(tgt).replace("'", "''")
+        args_s = str(args).replace("'", "''")
+        root_s = str(root).replace("'", "''")
+        desc_s = str(desc).replace("'", "''")
+        lines.extend([
+            f"$s = $shell.CreateShortcut('{lnk_s}')",
+            f"$s.TargetPath = '{tgt_s}'",
+            f"$s.Arguments = '{args_s}'",
+            f"$s.WorkingDirectory = '{root_s}'",
+            "$s.WindowStyle = 1",
+            f"$s.Description = '{desc_s}'",
+        ])
+        if ico:
+            ico_s = str(ico).replace("'", "''")
+            lines.append(f"$s.IconLocation = '{ico_s}'")
+        lines.append("$s.Save()")
+    script = "\n".join(lines) + "\n"
     try:
         with tempfile.NamedTemporaryFile("w", suffix=".ps1", delete=False, encoding="utf-8") as fh:
             fh.write(script)
@@ -98,25 +188,181 @@ def create_desktop_shortcut(app_dir: Path | None = None) -> tuple[bool, str]:
         return False, f"Shortcut failed: {exc}"
 
 
+def _grant_user_write_acl(app_dir: Path, owner: str = "") -> None:
+    """Grant the installing user Modify rights inside Program Files so Slighty saves memories & updates cleanly."""
+    if os.name != "nt":
+        return
+    user = (owner or os.environ.get("USERNAME") or "").strip()
+    if not user:
+        return
+    try:
+        kw = {"capture_output": True, "text": True, "timeout": 30}
+        kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+        subprocess.run(
+            ["icacls", str(app_dir), "/grant", f"{user}:(OI)(CI)M", "/T", "/Q"],
+            **kw,
+        )
+    except Exception:
+        pass
+
+
 def _register_windows_app(app_dir: Path) -> None:
-    """Register Slighty in HKCU Installed Apps (no admin prompt required)."""
+    """Register Slighty in Windows Installed Apps (HKLM for Program Files, with HKCU fallback)."""
     if sys.platform != "win32":
         return
     try:
         import winreg
         key_path = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Slighty"
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key_path) as k:
-            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Slighty")
-            winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, CURRENT_VERSION)
-            winreg.SetValueEx(k, "Publisher", 0, winreg.REG_SZ, "slightlyblockycircuit")
-            winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, str(app_dir))
-            ico = _icon_path(app_dir)
-            if ico:
-                winreg.SetValueEx(k, "DisplayIcon", 0, winreg.REG_SZ, ico)
-            winreg.SetValueEx(k, "NoModify", 0, winreg.REG_DWORD, 1)
-            winreg.SetValueEx(k, "NoRepair", 0, winreg.REG_DWORD, 1)
+        uninst_cmd = _write_uninstall_cmd(app_dir)
+        uninst_str = f'cmd.exe /c ""{uninst_cmd}""'
+        ico = _icon_path(app_dir)
+
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                with winreg.CreateKey(hive, key_path) as k:
+                    winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Slighty")
+                    winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, CURRENT_VERSION)
+                    winreg.SetValueEx(k, "Publisher", 0, winreg.REG_SZ, "slightlyblockycircuit")
+                    winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, str(app_dir))
+                    winreg.SetValueEx(k, "UninstallString", 0, winreg.REG_SZ, uninst_str)
+                    if ico:
+                        winreg.SetValueEx(k, "DisplayIcon", 0, winreg.REG_SZ, ico)
+                    winreg.SetValueEx(k, "NoModify", 0, winreg.REG_DWORD, 1)
+                    winreg.SetValueEx(k, "NoRepair", 0, winreg.REG_DWORD, 1)
+                if hive == winreg.HKEY_LOCAL_MACHINE:
+                    break
+            except PermissionError:
+                continue
     except Exception:
         pass
+
+
+def remove_shortcuts() -> None:
+    """Remove Desktop and Start Menu shortcuts for Slighty."""
+    if os.name != "nt":
+        return
+    try:
+        desktop_lnk = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop" / "Slighty.lnk"
+        if desktop_lnk.exists():
+            desktop_lnk.unlink()
+    except OSError:
+        pass
+    try:
+        start_dir = _start_menu_dir()
+        if start_dir.is_dir():
+            shutil.rmtree(start_dir, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def unregister_windows_app() -> None:
+    """Remove Slighty Uninstall registration from HKLM and HKCU."""
+    if sys.platform != "win32":
+        return
+    try:
+        import winreg
+        key_path = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Slighty"
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                winreg.DeleteKey(hive, key_path)
+            except OSError:
+                pass
+    except Exception:
+        pass
+
+
+def backup_user_data(app_dir: Path, backup_dir: Path | None = None) -> Path | None:
+    """Copy personal memories, config, Voice Lock profile, reports & voices before uninstalling."""
+    src = Path(app_dir).resolve()
+    dst = Path(backup_dir) if backup_dir else (Path.home() / "Documents" / "Slighty Backup")
+    copied = False
+    for rel in ("config", "memory", "reports", "providers/voices"):
+        s = src / rel
+        if s.is_dir() and any(s.iterdir()):
+            shutil.copytree(s, dst / rel, dirs_exist_ok=True)
+            copied = True
+    return dst if copied else None
+
+
+def _dir_needs_elevation(target_dir: Path) -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        probe = target_dir / ".slighty_write_test"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return False
+    except OSError:
+        return True
+
+
+def schedule_uninstall_cleanup(app_dir: Path, *, delete_dir: bool = True) -> Path | None:
+    """Spawn a detached cleanup script in %TEMP% to remove `app_dir` once Python/Slighty exits."""
+    target = Path(app_dir).resolve()
+    if not delete_dir or not target.exists():
+        return None
+    if os.name != "nt":
+        shutil.rmtree(target, ignore_errors=True)
+        return None
+
+    need_admin = _dir_needs_elevation(target)
+    bat = Path(tempfile.gettempdir()) / f"slighty_uninstall_{os.getpid()}.cmd"
+    # Wait briefly for slighty / python process exit, then wipe Program Files\Slighty cleanly
+    lines = [
+        "@echo off",
+        "ping 127.0.0.1 -n 3 >nul",
+        f'if exist "{target}" rmdir /s /q "{target}"',
+        'del /f /q "%~f0" >nul 2>&1',
+    ]
+    bat.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
+    try:
+        if need_admin:
+            bat_ps = str(bat).replace("'", "''")
+            subprocess.Popen(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-Command",
+                    f"Start-Process -FilePath '{bat_ps}' -Verb RunAs -WindowStyle Hidden",
+                ],
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+        else:
+            subprocess.Popen(
+                ["cmd.exe", "/c", str(bat)],
+                creationflags=subprocess.CREATE_NO_WINDOW | getattr(subprocess, "DETACHED_PROCESS", 0),
+            )
+    except Exception:
+        pass
+    return bat
+
+
+def uninstall_application(
+    app_dir: Path | None = None,
+    *,
+    keep_user_data: bool = True,
+    backup_dir: Path | None = None,
+    delete_files: bool = True,
+) -> tuple[bool, str]:
+    """Uninstall Slighty: back up optional user data, remove shortcuts/registry, and remove install dir."""
+    target = Path(app_dir or get_standard_install_dir()).resolve()
+    if not target.exists() and (BASE_DIR / "main.py").is_file():
+        target = BASE_DIR.resolve()
+
+    saved_to: Path | None = None
+    if keep_user_data and target.is_dir():
+        saved_to = backup_user_data(target, backup_dir=backup_dir)
+
+    remove_shortcuts()
+    unregister_windows_app()
+    if delete_files:
+        schedule_uninstall_cleanup(target, delete_dir=True)
+
+    note = f" Personal data backed up to {saved_to}." if saved_to else ""
+    return True, f"Slighty has been uninstalled from {target}.{note}"
 
 
 def _copy_app_tree(src: Path, dst: Path) -> int:
@@ -164,17 +410,22 @@ def install_to_standard_location(
     *,
     target_dir: Path | None = None,
     create_shortcuts: bool = True,
+    owner: str = "",
 ) -> tuple[bool, Path, str]:
-    """Install Slighty cleanly into the dedicated Windows app directory."""
+    """Install Slighty cleanly into Program Files\\Slighty (or custom target_dir)."""
     src = Path(source_dir or BASE_DIR).resolve()
     dst = Path(target_dir or get_standard_install_dir()).resolve()
     if not (src / "main.py").is_file():
         return False, dst, f"Not a valid Slighty folder: {src}"
 
-    if src != dst:
-        _copy_app_tree(src, dst)
+    try:
+        if src != dst:
+            _copy_app_tree(src, dst)
+        _grant_user_write_acl(dst, owner=owner)
+        _register_windows_app(dst)
+    except PermissionError as exc:
+        return False, dst, f"Administrator permission required to install into {dst}: {exc}"
 
-    _register_windows_app(dst)
     if create_shortcuts:
         ok, sc_msg = create_desktop_shortcut(dst)
         if not ok:
@@ -258,6 +509,7 @@ def discover_older_installs(current_dir: Path | None = None) -> list[dict]:
         home / "Downloads",
         home / "Documents",
         home / ".gemini" / "antigravity" / "scratch",
+        get_legacy_local_install_dir().parent,
         get_standard_install_dir().parent,
     ]
     candidates: list[Path] = []
@@ -430,18 +682,52 @@ def import_memory_from_dir(
 def main() -> int:
     import argparse
     p = argparse.ArgumentParser(description="Slighty Windows Installer Helper")
-    p.add_argument("--install", action="store_true", help="Install Slighty to standard folder and create shortcuts")
+    p.add_argument("--install", action="store_true", help="Install Slighty to Program Files and create shortcuts")
+    p.add_argument("--uninstall", action="store_true", help="Uninstall Slighty cleanly from this PC")
+    p.add_argument("--uninstall-gui", action="store_true", help="Open graphical Uninstall confirmation dialog")
+    p.add_argument("--purge-data", action="store_true", help="When uninstalling, do not keep a backup of personal data")
     p.add_argument("--shortcut", action="store_true", help="Create Desktop & Start Menu shortcuts only")
+    p.add_argument("--check-deps", action="store_true", help="Exit 0 if dependencies match requirements.txt")
+    p.add_argument("--mark-deps", action="store_true", help="Write dependency stamp file in target dir")
+    p.add_argument("--print-dir", action="store_true", help="Print the target install directory")
+    p.add_argument("--source", type=str, default="", help="Source app directory")
+    p.add_argument("--target", type=str, default="", help="Target install directory")
+    p.add_argument("--owner", type=str, default="", help="Windows username granted write access inside Program Files")
+    p.add_argument("--no-shortcuts", action="store_true", help="Skip shortcut creation during --install")
     args = p.parse_args()
+    src = Path(args.source).resolve() if args.source else BASE_DIR
+    dst = Path(args.target).resolve() if args.target else get_standard_install_dir()
+    if args.print_dir:
+        print(str(dst))
+        return 0
+    if args.check_deps:
+        return 0 if deps_up_to_date(src, dst) else 1
+    if args.mark_deps:
+        mark_deps_installed(src, dst)
+        return 0
+    if args.uninstall_gui:
+        if str(BASE_DIR) not in sys.path:
+            sys.path.insert(0, str(BASE_DIR))
+        from gui.uninstall_panel import run_standalone_uninstall
+        return run_standalone_uninstall(target_dir=dst)
+    if args.uninstall:
+        ok, msg = uninstall_application(dst, keep_user_data=not args.purge_data)
+        print(msg)
+        return 0 if ok else 1
     if args.install:
-        ok, dst, msg = install_to_standard_location()
+        ok, final_dst, msg = install_to_standard_location(
+            src,
+            target_dir=dst,
+            create_shortcuts=not args.no_shortcuts,
+            owner=args.owner,
+        )
         print(msg)
         return 0 if ok else 1
     if args.shortcut:
-        ok, msg = create_desktop_shortcut()
+        ok, msg = create_desktop_shortcut(dst)
         print(msg)
         return 0 if ok else 1
-    print(f"Standard install dir: {get_standard_install_dir()}")
+    print(f"Standard install dir: {dst}")
     return 0
 
 

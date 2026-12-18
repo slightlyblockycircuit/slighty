@@ -232,7 +232,9 @@ class VoiceLockOverlay(HoloPanel):
         self._refresh_ui()
 
     def _on_level(self, lvl: float) -> None:
-        self._meter.setValue(int(max(0.0, min(1.0, lvl)) * 100))
+        from gui.qt_safe import is_alive
+        if is_alive(self):
+            self._meter.setValue(int(max(0.0, min(1.0, lvl)) * 100))
 
     def _record_next(self) -> None:
         if self._busy:
@@ -245,9 +247,15 @@ class VoiceLockOverlay(HoloPanel):
         self._refresh_ui()
 
         def _worker():
+            from gui.qt_safe import is_alive
             try:
-                pcm = record_clip(3.5, device=self._resolve_mic(), level_cb=lambda lv: self._level_sig.emit(lv))
-                self._step_done_sig.emit(idx, pcm)
+                pcm = record_clip(
+                    3.5,
+                    device=self._resolve_mic(),
+                    level_cb=lambda lv: self._level_sig.emit(lv) if is_alive(self) else None,
+                )
+                if is_alive(self):
+                    self._step_done_sig.emit(idx, pcm)
             except Exception as exc:
                 self._step_done_sig.emit(idx, exc)
 

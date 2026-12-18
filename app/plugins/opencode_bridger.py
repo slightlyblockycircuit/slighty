@@ -352,9 +352,17 @@ def _stream_events(raw: str):
             }
         elif etype == "error":
             err = ev.get("error") or {}
-            data = err.get("data") if isinstance(err, dict) else err
-            msg = data.get("message") if isinstance(data, dict) else str(data)
-            yield {"type": "error", "error": str(msg or err)}
+            if isinstance(err, dict):
+                data = err.get("data")
+                msg = (
+                    (data.get("message") if isinstance(data, dict) else None)
+                    or err.get("message")
+                    or err.get("type")
+                    or str(err)
+                )
+            else:
+                msg = str(err or "opencode error")
+            yield {"type": "error", "error": str(msg)}
 
 
 def _extract_answer(events) -> tuple[str, str | None]:

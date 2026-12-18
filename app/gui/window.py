@@ -1678,6 +1678,13 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "_updates_btns"):
             self._updates_btns = []
         self._updates_btns.append(upd_btn)
+        _btn(
+            "🗑  UNINSTALL SLIGHTY",
+            self._open_uninstall,
+            f"QPushButton {{ background: rgba(255, 77, 109, 0.14); color: {C.RED}; "
+            f"border: 1px solid rgba(255, 77, 109, 0.55); border-radius: 5px; padding: 0 10px; text-align: left; }}"
+            f"QPushButton:hover {{ background: rgba(255, 77, 109, 0.28); color: #ffffff; border-color: {C.RED}; }}",
+        )
 
         w.adjustSize()
         return w
@@ -2308,7 +2315,7 @@ class MainWindow(QMainWindow):
     def _build_footer(self) -> QWidget:
         self._status_strip = StatusStrip()
         self._status_strip.set_right(
-            "F4 MUTE   ·   F11 FULLSCREEN   ·   ESC INTERRUPT   ·   SLIGHTY V0.1.9")
+            "F4 MUTE   ·   F11 FULLSCREEN   ·   ESC INTERRUPT   ·   SLIGHTY V0.2")
         self._refresh_status_strip()
         return self._status_strip
 
@@ -2917,6 +2924,12 @@ class MainWindow(QMainWindow):
         ov.update_detected.connect(self._on_startup_update_found)
         self._centre_overlay(ov)
         self._update_overlay = ov
+
+    def _open_uninstall(self):
+        from gui.uninstall_panel import UninstallOverlay
+        ov = UninstallOverlay(parent=self._utility_parent())
+        self._centre_overlay(ov)
+        self._uninstall_overlay = ov
 
     def _start_launch_update_check(self) -> None:
         try:

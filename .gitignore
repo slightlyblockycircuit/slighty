@@ -5,6 +5,12 @@
 # experience, so nothing here needs to be committed. Some of it must never be.
 
 # Secrets. Committing any of these publishes them.
+app/config/api_keys.json
+app/config/api_keys.*.json
+app/config/config.json
+app/config/voice_profile.*
+app/config/certs/
+app/config/whatsapp_web/
 config/api_keys.json
 config/api_keys.*.json
 config/config.json
@@ -18,12 +24,18 @@ config/whatsapp_web/
 .env.*
 
 # Personal data the assistant accumulates about you
+app/memory/long_term.json
+app/memory/routines.json
+app/memory/tasks/
+app/memory/*.db
 memory/long_term.json
 memory/routines.json
 memory/tasks/
 memory/*.db
 
 # Local model files and downloaded voices (large binaries, fetched on demand)
+app/providers/voices/*.onnx
+app/providers/voices/*.onnx.json
 providers/voices/*.onnx
 providers/voices/*.onnx.json
 
@@ -59,3 +71,8 @@ logs/
 reports/
 downloads/
 screenshots/
+app/reports/
+app/logs/
+app/downloads/
+app/screenshots/
+.slighty_deps.sha256

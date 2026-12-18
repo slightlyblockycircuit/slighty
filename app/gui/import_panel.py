@@ -127,11 +127,21 @@ class ImportMemoryOverlay(HoloPanel):
         QTimer.singleShot(50, self.start_scan)
 
     def start_scan(self) -> None:
+        from gui.qt_safe import is_alive
         self._status.setStyleSheet(f"color: {C.PRI_DIM}; background: transparent;")
         self._status.setText("Scanning Desktop, Downloads, Documents & App Folders...")
-        threading.Thread(target=lambda: self._scan_sig.emit(discover_older_installs(BASE_DIR)), daemon=True).start()
+
+        def _w():
+            items = discover_older_installs(BASE_DIR)
+            if is_alive(self):
+                self._scan_sig.emit(items)
+
+        threading.Thread(target=_w, daemon=True).start()
 
     def _on_scan_done(self, items: list) -> None:
+        from gui.qt_safe import is_alive
+        if not is_alive(self):
+            return
         self._list.clear()
         for entry in items:
             self._add_entry(entry)

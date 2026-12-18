@@ -38,7 +38,13 @@ except Exception:
 
 try:
     import faulthandler as _fh
-    _fh_log = open(Path(__file__).with_name("crash_log.txt"), "w", buffering=1, encoding="utf-8", errors="replace")
+    _log_path = Path(__file__).with_name("crash_log.txt")
+    try:
+        _fh_log = open(_log_path, "w", buffering=1, encoding="utf-8", errors="replace")
+    except OSError:
+        _fb_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Slighty"
+        _fb_dir.mkdir(parents=True, exist_ok=True)
+        _fh_log = open(_fb_dir / "crash_log.txt", "w", buffering=1, encoding="utf-8", errors="replace")
     _fh.enable(file=_fh_log)
     _orig_excepthook = sys.excepthook
 
@@ -91,6 +97,11 @@ def main() -> None:
             orch.finish()
         except Exception:
             pass
+    try:
+        from core.win_mouse_hook import uninstall_global_click_guard
+        uninstall_global_click_guard()
+    except Exception:
+        pass
     exit_process(0)
 
 
